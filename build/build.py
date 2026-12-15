@@ -294,11 +294,12 @@ def layout(path, title, body, desc='', crumbs=None, band=None):
 <header class="site-header"><div class="wrap bar"><a class="logo" href="/" aria-label="ADF Foods home"><img src="{LOGO}" alt="ADF Foods" width="120" height="46"></a>
 {nav_html()}
 <button class="icon-btn" data-search-open aria-label="Search the site"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
-<a class="btn small header-cta" href="/contact-us/?type=trade">Partner with us</a>
+<a class="btn small header-cta" href="/contact-us/?type=trade" data-enquire data-type="trade">Partner with us</a>
 <button class="icon-btn menu-toggle" aria-controls="nav" aria-expanded="false" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 </div></header>
 {cr}<main id="main">{body}</main>{bd}{FOOT}
 <div class="search-pop" role="dialog" aria-label="Search"><div class="search-box"><label class="sr" for="q">Search</label><input id="q" type="search" placeholder="Search brands, products, reports" autocomplete="off"><ul></ul></div></div>
+{enquiry_dialog()}<a class="fab" href="/contact-us/" data-enquire>Enquire</a>
 <script src="/assets/site.js" defer></script></body></html>'''
     if path.endswith('.html'):
         target = os.path.join(OUT, path.strip('/'))
@@ -372,11 +373,74 @@ def trade_band():
 <div class="actions"><a class="btn on-dark" href="/contact-us/?type=trade">Send a trade enquiry</a><a class="btn ghost" style="border-color:#fff;color:#fff" href="/catalogue/">Download catalogues</a></div></div></section>'''
 
 # ---------- pages ----------
+# What we make: consolidate every listing page into five offer groups (counts are live from the product data)
+OFFER_GROUPS = [
+    ('Frozen snacks & breads', 'Samosas, kathi rolls, dosa wraps, parathas, tandoor breads, vegetables and kebabs',
+     ['frozen-snacks', 'tandoor-breads', 'frozen-vegetables', 'kebabs', 'frozen-cubes', 'frozen-chutneys']),
+    ('Ready meals', 'Ready-to-eat curries, rice and organic meal ranges',
+     ['ready-to-eat', 'organic-ranges', 'regular-meal-assortment']),
+    ('Pickles & chutneys', 'Traditional, olive-oil and premium pickles, mango chutneys',
+     ['pickles', 'south-indian-style-pickles', 'mango-pickle', 'premium-pickles', 'pickles-soul', 'chutney', 'meal-accompaniment']),
+    ('Pastes, sauces & masalas', 'Cooking and condiment pastes, marinades, dips and instant masalas',
+     ['cooking-pastes-aeroplane', 'condiment-pastes', 'condiments', 'cooking-paste', 'instant-masalas', 'italian-sauces', 'marinades-2', 'dips']),
+    ('Spices & pantry', 'Madras curry powder, tamarind, light meat tuna and flavoured milk drinks',
+     ['madras-curry-powder', 'tamarind-slab', 'light-meat-tuna', 'beverages']),
+]
+TESTIMONIALS = []  # real quotes only, supplied by ADF: (quote, name, role)
+
+def offer_tiles():
+    out = ''
+    for title, desc, slugs in OFFER_GROUPS:
+        cats = [c for c in PLP if c.rstrip('/').split('/')[-1] in slugs]
+        n = sum(len(by_cat.get(c, [])) for c in cats)
+        src = next((cat_img(c) for c in cats if cat_img(c)), '')
+        brands = OrderedDict()
+        for c in cats: brands.setdefault(brand_of(c), c)
+        chips = ''.join(f'<a href="{c}">{esc(BRANDS[b])}</a>' for b, c in brands.items())
+        out += (f'<article class="offer"><div class="offer-ph">{img(src, title)}</div><div class="offer-b"><h3>{esc(title)}</h3>'
+                f'<p>{esc(desc)}</p><p class="offer-n">{n} products</p><div class="offer-brands">{chips}</div></div></article>')
+    return out
+
+REGIONS = [
+    ('Gulf & Middle East', 'Iraq, Qatar, Bahrain, Saudi Arabia, UAE, Oman and the wider Gulf', 'Camel · Aeroplane',
+     'Camel has served the Gulf for 50+ years; Aeroplane is one of the most popular brands in the Middle East.'),
+    ('United Kingdom & Europe', 'Exporting since 1960', 'Aeroplane · Soul UK · Ashoka', 'Aeroplane has been exported to the UK since 1960.'),
+    ('North America', 'USA and Canada', 'Ashoka · Truly Indian', 'Truly Indian is growing in mainstream US retail.'),
+    ('Asia Pacific', 'Including Australia and New Zealand', 'Ashoka', 'From the coast of Australia to the land of the Kiwis.'),
+    ('India', 'Home market, and our manufacturing base', 'Soul India', 'Manufacturing in Nadiad (Gujarat) and Nashik (Maharashtra).'),
+]
+
+JOURNEY = [  # each line is from ADF's own website or annual reports
+    ('1932', 'Where it began', 'A small retail store called American Dry Fruits opens in Kala Ghoda, Mumbai.'),
+    ('1960', 'Aeroplane takes off', 'ADF launches the Aeroplane brand of pickles and starts exporting to the UK, USA and GCC countries.'),
+    ('1960s', 'Camel joins the family', 'ADF acquires Camel, which grows into a favourite across Iraq and the Gulf.'),
+    ('2017', 'Award-winning ranges', 'ADF Soul wins a Great Taste Award; Truly Indian organic wins two silver SOFI awards.'),
+    ('Today', 'Feeding the world', 'Six brands, 180+ distributors and 55+ countries, made in Nadiad and Nashik.'),
+]
+
+def enquiry_form(prefix, ftype):
+    types = [('trade', 'Trade / distributor / export'), ('consumer', 'Consumer feedback or product question'),
+             ('investor', 'Investor or shareholder query'), ('careers', 'Careers'), ('media', 'Media')]
+    p = prefix
+    return f'''<form class="form" data-demo data-form-type="{ftype}" data-success="{p}-ok" novalidate>
+{field(p + '-type', 'What is your enquiry about?', options=types, required=True, full=True)}
+{field(p + '-name', 'Full name', required=True)}{field(p + '-email', 'Email', 'email', True)}
+{field(p + '-phone', 'Phone', 'tel')}{field(p + '-country', 'Country', required=True)}
+{field(p + '-msg', 'How can we help?', 'textarea', True, True)}{consent(p + '-consent')}
+<div class="full"><button class="btn">Send enquiry</button></div></form>
+<div id="{p}-ok" class="success" tabindex="-1"><h3>Enquiry sent</h3><p>Thank you. Our team usually replies within 2 working days. For urgent matters call +91 22 6141 5555.</p></div>'''
+
+def enquiry_dialog():
+    return f'''<dialog class="enquire" id="enquire" aria-labelledby="enq-t"><div class="enq-in">
+<button class="enq-x" data-close aria-label="Close">×</button>
+<div class="enq-side"><h2 id="enq-t">How can we help?</h2><p>Trade and distribution, product questions, investor queries or careers: tell us and we route it to the right team.</p>
+<p class="enq-c">Call <a href="tel:+912261415555">+91 22 6141 5555</a><br>Email <a href="mailto:info@adf-foods.com">info@adf-foods.com</a></p></div>
+<div class="enq-form">{enquiry_form('q', 'popup')}</div></div></dialog>'''
+
 def build_home():
     it = items('/')
     bgs = LINKS['/']['bgs']
-    slides = [(it[i]['text'], it[i + 1]['text']) for i in range(len(it) - 1)
-              if it[i]['k'] == 'h' and it[i + 1]['k'] == 'sub'][:4]
+    slides = [(it[i]['text'], it[i + 1]['text']) for i in range(len(it) - 1) if it[i]['k'] == 'h' and it[i + 1]['k'] == 'sub'][:4]
     hero_t, hero_s = slides[0]
     intro = next(i['text'] for i in it if i['k'] == 'text' and i['text'].startswith('ADF Foods is'))
     strengths = next(i['text'] for i in it if i['k'] == 'text' and i['text'].startswith('We are proud'))
@@ -390,33 +454,49 @@ def build_home():
     for c in brand_cards:
         href = IMG2HREF.get(c['src'].split('/')[-1], '')
         name = c['title'].title().replace("'S", "'s").replace('Pj ', 'PJ ')
-        if href:
-            shelf += f'<a class="card" href="{href}"><div class="ph">{img(c["src"], name)}</div><h3>{esc(name)}</h3></a>'
-        else:
-            shelf += f'<div class="card"><div class="ph">{img(c["src"], name)}</div><h3>{esc(name)}</h3><p class="tag">Brand page to be added</p></div>'
-    latest = latest_docs(3)
+        inner = f'<div class="ph">{img(c["src"], name)}</div><h3>{esc(name)}</h3>'
+        shelf += f'<a class="card" href="{href}">{inner}</a>' if href else f'<div class="card">{inner}<p class="tag">Brand page to be added</p></div>'
+    regions = ''.join(f'<article class="region{" lead" if n == 0 else ""}"><h3>{esc(t)}</h3><p class="r-where">{esc(w)}</p><p class="r-brands">{esc(b)}</p><p class="r-note">{esc(note)}</p></article>' for n, (t, w, b, note) in enumerate(REGIONS))
+    journey = ''.join(f'<li><span class="j-year">{y}</span><h3>{esc(t)}</h3><p>{esc(d)}</p></li>' for y, t, d in JOURNEY)
+    testi = ''
+    if TESTIMONIALS:
+        q = ''.join(f'<figure class="quote"><blockquote>“{esc(a)}”</blockquote><figcaption><b>{esc(n)}</b><span>{esc(r)}</span></figcaption></figure>' for a, n, r in TESTIMONIALS)
+        testi = f'<section class="section mist"><div class="wrap"><h2>What our partners say</h2><div class="quotes">{q}</div></div></section>'
     kit = ''.join(card(c, 'card flat') for c in kitchen)
     body = f'''
 <section class="hero"><div class="wrap hero-grid"><div class="hero-copy"><h1>{esc(hero_t)}</h1><p class="lede">{facts(hero_s)}</p>
-<div class="actions"><a class="btn on-dark" href="/our-brands/">Explore our brands</a><a class="btn ghost" style="border-color:#fff;color:#fff" href="/contact-us/?type=trade">Partner with us</a></div></div>
+<div class="actions"><a class="btn on-dark" href="/our-brands/">Explore our brands</a><a class="btn ghost" style="border-color:#fff;color:#fff" href="/contact-us/" data-enquire>Make an enquiry</a></div></div>
 <div class="hero-photo">{img(bgs[0], 'ADF Foods manufacturing facility', lazy=False)}</div></div></section>
 <section class="section tight"><div class="wrap promise">{promise}</div></section>
-<section class="section tight"><div class="wrap"><nav class="routes" aria-label="Find what you need">
-<a href="/our-brands/"><strong>Food lovers</strong><span>Browse brands, products and recipes</span></a>
-<a href="/contact-us/?type=trade"><strong>Trade partners</strong><span>Distribution, export and private label enquiries</span></a>
+
+<section class="section home-intro" id="about"><div class="wrap intro-grid"><div><h2>Your partner in food</h2><p class="lede">{facts(intro)}</p>
+<div class="actions">{cta('Our story', '/about-us/')}{cta('Leadership', '/about-us/leadership/')}</div></div>
+<div class="intro-stats"><div class="stat"><b>1932</b><span>our roots, in Mumbai</span></div><div class="stat"><b>55<span class="plus">+</span></b><span>countries</span></div>
+<div class="stat"><b>180<span class="plus">+</span></b><span>distributors</span></div><div class="stat"><b>50<span class="plus">+</span></b><span>years serving the Gulf</span></div></div></div>
+<div class="wrap"><nav class="routes" aria-label="Find what you need">
+<a href="/our-brands/"><strong>Food lovers</strong><span>Brands, products and recipes</span></a>
+<a href="/contact-us/?type=trade" data-enquire data-type="trade"><strong>Trade partners</strong><span>Distribution, export and private label</span></a>
 <a href="/investors/"><strong>Investors</strong><span>Results, filings and presentations</span></a>
 <a href="/careers/"><strong>Careers</strong><span>Join the ADF family</span></a></nav></div></section>
-<section class="section"><div class="wrap split"><div><h2>Your partner in food</h2><p class="lede">{facts(intro)}</p><div class="actions">{cta('Learn more about us', '/about-us/')}</div></div>
-<div class="media">{img(LIVE + '/wp-content/uploads/2021/08/OP2small.jpg', 'ADF Foods kitchen')}</div></div></section>
-<section class="section mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Our brands</h2><a href="/our-brands/">See all brands</a></div><div class="shelf">{shelf}</div></div></section>
-<section class="section deep"><div class="wrap split"><div><h2>Our global strengths</h2><p>{facts(strengths)}</p>
-<div class="stats"><div class="stat"><b>55<span class="plus">+</span></b><span>countries</span></div><div class="stat"><b>180<span class="plus">+</span></b><span>distributors</span></div><div class="stat"><b>1932</b><span>our roots, in Mumbai</span></div></div></div>
-<div class="media wide">{img(LIVE + '/wp-content/uploads/2021/08/map.png', 'Map of countries where ADF products are sold')}</div></div></section>
-<section class="section"><div class="wrap"><h2>Feeding tomorrow: CSR initiatives</h2><p class="lede">{facts(csr_intro)}</p>
-<div class="grid g3" style="margin-top:24px">{''.join(card(c, 'card icon') for c in csr_cards)}</div><div class="actions">{cta('See our CSR initiatives', '/csr-initiatives/')}</div></div></section>
-<section class="section mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>From the ADF Kitchen</h2><a href="/adf-kitchen/">All articles</a></div><div class="grid g4">{kit}</div></div></section>
-<section class="section"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Latest for investors</h2><a href="/investors/">Investor overview</a></div>{latest}</div></section>
-{trade_band()}'''
+
+<section class="section mist" id="what-we-make"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>What we make</h2><a href="/catalogue/">Download catalogues</a></div>
+<div class="offers">{offer_tiles()}</div>
+<div class="subhead"><h2>Our brands</h2><a href="/our-brands/">See all brands</a></div><div class="shelf">{shelf}</div></div></section>
+
+<section class="section deep" id="where-we-serve"><div class="wrap"><div class="serve-top"><div><h2>Where we serve</h2><p>{facts(strengths)}</p></div>
+<div class="media wide">{img(LIVE + '/wp-content/uploads/2021/08/map.png', 'Map of countries where ADF products are sold')}</div></div>
+<div class="regions">{regions}</div></div></section>
+
+<section class="section" id="journey"><div class="wrap"><h2>Our journey</h2><ol class="journey">{journey}</ol></div></section>
+{testi}
+<section class="section mist"><div class="wrap two-up"><div><div class="subhead" style="margin-top:0"><h2>Feeding tomorrow</h2><a href="/csr-initiatives/">CSR initiatives</a></div><p>{facts(csr_intro)}</p>
+<div class="csr-grid">{''.join(card(c, 'card icon') for c in csr_cards)}</div></div>
+<div><div class="subhead" style="margin-top:0"><h2>Latest for investors</h2><a href="/investors/">Investors</a></div>{latest_docs(3)}</div></div></section>
+
+<section class="section"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>From the ADF Kitchen</h2><a href="/adf-kitchen/">All articles</a></div><div class="grid g4 kitchen">{kit}</div></div></section>
+
+<section class="section deep" id="contact"><div class="wrap cta-band"><div><h2>Questions, orders or partnerships?</h2><p style="margin:0">Trade enquiries, product questions, investor queries or careers. We reply within 2 working days.</p></div>
+<div class="actions"><a class="btn on-dark" href="/contact-us/" data-enquire>Make an enquiry</a><a class="btn ghost" style="border-color:#fff;color:#fff" href="tel:+912261415555">Call +91 22 6141 5555</a></div></div></section>'''
     layout('/', 'Indian food manufacturer and global brands', body, 'ADF Foods: Indian ready-to-eat, frozen and pantry foods sold in 55+ countries.')
 
 def latest_docs(n):

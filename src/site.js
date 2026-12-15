@@ -149,6 +149,23 @@
   });
   $$('dialog.bio .close').forEach(function (c) { c.addEventListener('click', function () { c.closest('dialog').close(); }); });
 
+  // Enquiry pop-up: any [data-enquire] link opens it (falls back to /contact-us/ without JS)
+  var dlg = document.getElementById('enquire');
+  $$('[data-enquire]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      if (!dlg || !dlg.showModal) return;
+      e.preventDefault(); closeAll();
+      var t = a.getAttribute('data-type'), sel = document.getElementById('q-type');
+      if (sel && t) sel.value = t;
+      dlg.showModal();
+      if (window.dataLayer) window.dataLayer.push({ event: 'enquiry_open', source: a.textContent.trim() });
+    });
+  });
+  if (dlg) {
+    $$('[data-close]', dlg).forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  }
+
   // Prefill enquiry form from the URL (?type=trade&product=...)
   var params = new URLSearchParams(location.search);
   var typeSel = $('#enquiry-type');
