@@ -393,11 +393,19 @@ def offer_tiles():
     for title, desc, slugs in OFFER_GROUPS:
         cats = [c for c in PLP if c.rstrip('/').split('/')[-1] in slugs]
         n = sum(len(by_cat.get(c, [])) for c in cats)
-        src = next((cat_img(c) for c in cats if cat_img(c)), '')
+        packs, seen_b = [], set()
+        for c in cats:  # one pack shot per brand first, then fill up to three
+            for pr in by_cat.get(c, []):
+                if pr['img'] and pr['brand'] not in seen_b: packs.append(pr); seen_b.add(pr['brand']); break
+        for c in cats:
+            for pr in by_cat.get(c, []):
+                if len(packs) >= 3: break
+                if pr['img'] and pr not in packs: packs.append(pr)
+        trio = ''.join(img(pr['img'], pr['brand_name'] + ' ' + pr['name']) for pr in packs[:3])
         brands = OrderedDict()
         for c in cats: brands.setdefault(brand_of(c), c)
         chips = ''.join(f'<a href="{c}">{esc(BRANDS[b])}</a>' for b, c in brands.items())
-        out += (f'<article class="offer"><div class="offer-ph">{img(src, title)}</div><div class="offer-b"><h3>{esc(title)}</h3>'
+        out += (f'<article class="offer"><div class="offer-ph packs">{trio}</div><div class="offer-b"><h3>{esc(title)}</h3>'
                 f'<p>{esc(desc)}</p><p class="offer-n">{n} products</p><div class="offer-brands">{chips}</div></div></article>')
     return out
 

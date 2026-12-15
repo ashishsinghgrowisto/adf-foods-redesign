@@ -533,3 +533,6 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
   .doc-list .y{display:none}
 }
 @media (max-width:460px){.g3,.g4{grid-template-columns:repeat(2,1fr)}.shelf{grid-template-columns:repeat(3,1fr)}.intro-stats{grid-template-columns:repeat(2,1fr)}}
+.offer-ph.packs{display:flex;align-items:flex-end;justify-content:center;gap:4%;padding:14px 10px 10px;background:var(--mist) radial-gradient(circle at 50% 75%,#fff 0,rgba(255,255,255,0) 65%)}
+.offer-ph.packs img{width:31%;height:88%;object-fit:contain;filter:drop-shadow(0 6px 8px rgba(15,42,36,.18))}
+.offer-ph.packs img:nth-child(2){height:100%}
