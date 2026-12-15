@@ -871,8 +871,8 @@ def build_plp(cp):
     if len(groups) > 1: stats.append((str(len(groups)), 'varieties'))
     stats += [(esc(BRANDS[b]), 'brand'), ('55<span class="plus">+</span>', 'countries ADF exports to')]
     brand_secs = sections(f'/our-brands/{b}/')
-    brand_line = next((i['text'] for s_ in brand_secs for i in s_['items'] if i['k'] == 'text'), '')
-    brand_line = re.split(r'(?<=[.!])\s+', brand_line)[0] if brand_line else ''
+    sents = [x for s_ in brand_secs for i in s_['items'] if i['k'] == 'text' for x in re.split(r'(?<=[.!])\s+', i['text'])]
+    brand_line = next((x for x in sents if BRANDS[b].split()[0].lower() in x.lower() and len(x) > 60), sents[0] if sents else '')
     body = f'''<section class="csr-hero plp-hero"><div class="wrap plp-hero-in">
 <div class="plp-copy">{f'<a class="plp-logo" href="/our-brands/{b}/" aria-label="{esc(BRANDS[b])}">{img(logo, BRANDS[b], lazy=False)}</a>' if logo else ''}
 <h1>{esc(t)}</h1>{f'<p class="cul-love">{facts(lede)}</p>' if lede else ''}{f'<div class="plp-more">{more}</div>' if more else ''}
