@@ -174,12 +174,11 @@ def cat_img(base):
     return ''
 
 def brand_intro(bp):
-    for s in sections(bp):
-        for i in s['items']:
-            if i['k'] == 'text' and len(i['text']) > 60:
-                first = re.split(r'(?<=[.!?])\s', i['text'])[0]
-                return first if len(first) < 170 else first[:165].rsplit(' ', 1)[0] + '…'
-    return ''
+    name = BRANDS.get(brand_of(bp), '')
+    sents = [x for s in sections(bp) for i in s['items'] if i['k'] == 'text' and len(i['text']) > 60
+             for x in re.split(r'(?<=[.!?])\s', i['text'])]
+    pick = next((x for x in sents if name and name.lower().split()[0] in x.lower()), sents[0] if sents else '')
+    return pick if len(pick) < 170 else pick[:165].rsplit(' ', 1)[0] + '…'
 
 def mega_tile(href, title, count):
     src = cat_img(href)
@@ -228,7 +227,7 @@ def nav_html():
     about_mega = f'''<div class="mega" id="mega-about"><div class="wrap mg-in mg-simple">
 <div class="lc-grid">{link_card('/about-us/', 'Who we are', 'From a dry-fruit shop in Mumbai in the 1930s to a global food company', up + '2021/08/OP2small.jpg')}
 {link_card('/about-us/leadership/', 'Leadership', 'Chairman’s message, board of directors and senior management', up + '2021/09/Leadership-Bimal-Thakker-2.jpg')}
-{link_card('/about-us/our-culture/', 'Our culture', 'Our mission, vision, values and code of conduct', up + '2021/09/Our-culture-our-vision-600x281.jpg')}
+{link_card('/about-us/our-culture/', 'Our culture', 'Our mission, vision, values and code of conduct', up + '2021/08/OP3small.jpg')}
 {link_card('/csr-initiatives/', 'CSR initiatives', 'Education, health, women empowerment, environment and more', up + '2021/08/OP5small.jpg')}</div>
 <aside class="mg-note"><p class="mg-feat-t">Feeding the world since 1932</p><p class="mg-feat-d">Present in 55+ countries with 180+ distributors, and manufacturing in Nadiad and Nashik.</p><a class="btn small ghost" href="/about-us/">Our story</a></aside></div></div>'''
 
