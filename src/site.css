@@ -508,8 +508,15 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
   .region h3{font-size:17px}
   .region .r-note{display:none}
   .region p{font-size:13px}
-  .journey{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:18px;padding-bottom:8px;margin-right:calc(-1 * var(--gutter))}
-  .journey li{flex:0 0 72%;scroll-snap-align:start}
+  #journey{padding:28px 0}
+  #journey h2{margin-bottom:6px}
+  .journey{display:flex;flex-direction:column;gap:0;margin-top:14px}
+  .journey::before{left:66px;right:auto;top:6px;bottom:6px;width:1px;height:auto}
+  .journey li{display:grid;grid-template-columns:56px 1fr;column-gap:20px;padding:7px 0}
+  .journey li::before{content:"";position:absolute;left:63px;top:15px;width:7px;height:7px;background:var(--turmeric);transform:rotate(45deg)}
+  .j-year{grid-row:1 / span 2;font-size:19px;margin:0;padding:3px 0 0;background:none;text-align:right}
+  .journey h3{font-size:16px;margin:0 0 2px;line-height:1.25}
+  .journey p{font-size:13px;line-height:1.4}
   .two-up{grid-template-columns:1fr;gap:var(--s4)}
   .csr-grid{grid-template-columns:repeat(2,1fr);gap:10px}
   .csr-grid .card .ph{width:44px}
