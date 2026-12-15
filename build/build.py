@@ -533,8 +533,85 @@ def build_generic(path, title=None, lede_first=True, crumbs=None, extra='', head
     body += extra
     layout(path, t, body, lede[:150] or t, crumbs or [(t, None)], band)
 
+def build_about_page():
+    path = '/about-us/'
+    secs = {s['title']: s for s in sections(path)}
+    purpose = secs['Our Purpose']
+    purpose_line = next(i['text'] for i in purpose['items'] if i['k'] == 'sub')
+    purpose_text = next(i['text'] for i in purpose['items'] if i['k'] == 'text')
+    p_main, _, usa = purpose_text.partition('A USA subsidiary')
+    story = next(i['text'] for i in secs['Our Story']['items'] if i['k'] == 'text' and '1930s' in i['text'])
+    culture_text = next(i['text'] for i in secs['Our Culture']['items'] if i['k'] == 'text')
+    cul = {s['title']: s for s in sections('/about-us/our-culture/')}
+    mission = next(i['text'] for i in cul['Our Mission']['items'] if i['k'] == 'text')
+    vision = next(i['text'] for i in cul['Our Vision']['items'] if i['k'] == 'text')
+    vitems = cul['Our Vision']['items']
+    values = []
+    for n, i in enumerate(vitems):
+        if i['k'] == 'card' and i['title'].isupper() and n + 1 < len(vitems) and vitems[n + 1]['k'] == 'text':
+            values.append((i['title'].capitalize(), vitems[n + 1]['text'], i['src']))
+    mission_img = next((i['src'] for i in vitems if i['k'] == 'card' and i['title'] == 'Our Mission'), up_img := LIVE + '/wp-content/uploads/2021/08/OP3small.jpg')
+    qa = next(i['text'] for s in sections('/our-brands/') if s['title'] == 'Quality assurance' for i in s['items'] if i['k'] == 'text')
+    lit = items('/about-us/leadership/')
+    board = [i for i in lit if i['k'] == 'card' and i['title'].upper() == i['title']]
+    roles = {x['title']: lit[n + 1]['text'] for n, x in enumerate(lit) if x['k'] == 'card' and n + 1 < len(lit) and lit[n + 1]['k'] == 'text'}
+    up = LIVE + '/wp-content/uploads/'
+    n_prod = len(PRODUCTS)
+
+    facts_strip = ''.join(f'<div class="af"><b>{a}</b><span>{b}</span></div>' for a, b in (
+        ('1932', 'founded in Mumbai'), ('55<span class="plus">+</span>', 'countries served'), ('180<span class="plus">+</span>', 'distributors'),
+        ('50<span class="plus">+</span>', 'years serving the Gulf'), ('2', 'manufacturing sites in India')))
+    pillars = [
+        ('Manufacturing & export', 'Our core business: we make our food in Nadiad (Gujarat) and Nashik (Maharashtra) and export it to 55+ countries.', '/our-brands/', 'Our brands'),
+        ('Global brands', f'Six brands (Ashoka, Aeroplane, Camel, Soul, Truly Indian and Khansaama) with {n_prod} products across frozen, ready-to-eat and pantry foods.', '/our-brands/', 'Explore the brands'),
+        ('Agency distribution & domestic business', 'An agency distribution network and a domestic business, alongside our manufacturing and exports.', '/contact-us/?type=trade', 'Trade enquiries'),
+        ('USA subsidiary', 'A USA subsidiary that deals in Mexican and plant-based foods, agency distribution and more.', '/contact-us/', 'Contact the team'),
+    ]
+    pill = ''.join(f'<article class="pillar"><span class="pillar-n" aria-hidden="true"></span><h3>{esc(t)}</h3><p>{esc(d)}</p><a href="{h}">{esc(l)}</a></article>' for t, d, h, l in pillars)
+    vals = ''.join(f'<li><span class="v-ph">{img(src, "")}</span><div><h4>{esc(t)}</h4><p>{esc(d)}</p></div></li>' for t, d, src in values)
+    faces = ''.join(f'<a class="face" href="/about-us/leadership/"><span class="face-ph">{img(b["src"], b["title"].title())}</span><b>{esc(b["title"].title())}</b><small>{esc(roles.get(b["title"], "Director"))}</small></a>' for b in board[:8])
+    logos = ''.join(f'<a class="logo-tile" href="/our-brands/{s_}/" aria-label="{n_}">{img(BRAND_LOGO.get(f"/our-brands/{s_}/", ""), n_)}</a>' for s_, n_ in BRANDS.items())
+    journey = ''.join(f'<li><span class="j-year">{y}</span><h3>{esc(t)}</h3><p>{esc(d)}</p></li>' for y, t, d in JOURNEY)
+
+    body = f'''
+<section class="hero about-hero"><div class="wrap hero-grid"><div class="hero-copy"><h1>About ADF Foods</h1><p class="lede">{facts(purpose_line)}</p>
+<div class="actions"><a class="btn on-dark" href="#story">Read our story</a><a class="btn ghost" style="border-color:#fff;color:#fff" href="/about-us/leadership/">Meet our leadership</a></div></div>
+<div class="hero-photo">{img(up + '2021/08/OP2small.jpg', 'ADF Foods', lazy=False)}</div></div></section>
+<section class="about-facts"><div class="wrap af-row">{facts_strip}</div></section>
+
+<section class="section" id="purpose"><div class="wrap purpose"><div><h2>Our purpose</h2><p class="mission-q">“{esc(mission)}”</p><p class="note">Our mission</p></div>
+<div class="prose"><p class="lede">{facts(p_main.strip())}</p><p>{esc(culture_text)}</p><div class="actions">{cta('Our culture', '/about-us/our-culture/')}</div></div></div></section>
+
+<section class="section mist" id="story"><div class="wrap split"><div class="media">{img(up + '2021/08/OP3small.jpg', 'The ADF kitchen')}</div>
+<div><h2>Our story</h2><p class="lede">{facts(story)}</p><p>From that first store in Kala Ghoda, we grew brand by brand and market by market. These are the moments that shaped us.</p></div></div>
+<div class="wrap"><ol class="journey about-journey">{journey}</ol></div></section>
+
+<section class="section" id="what-we-do"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>What we do</h2><a href="/our-brands/">All brands and products</a></div>
+<div class="pillars">{pill}</div></div></section>
+
+<section class="section deep" id="quality"><div class="wrap split"><div><h2>Quality and manufacturing</h2><p class="lede" style="color:#e9e1d3">{esc(qa)}</p>
+<ul class="q-list"><li><b>Nadiad, Gujarat</b><span>Registered office and factory, 83/86 G.I.D.C. Industrial Estate</span></li><li><b>Nashik, Maharashtra</b><span>Manufacturing facility</span></li></ul></div>
+<div class="media">{img(up + '2021/08/OB4-800x533.jpg', 'ADF manufacturing facility')}</div></div></section>
+
+<section class="section" id="values"><div class="wrap mvv"><article class="mvv-card"><h3>Our mission</h3><p>{esc(mission)}</p></article>
+<article class="mvv-card"><h3>Our vision</h3><p>{esc(vision)}</p></article>
+<article class="mvv-card values"><h3>Our values</h3><ul>{vals}</ul></article></div></section>
+
+<section class="section mist" id="leadership"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Our leadership</h2><a href="/about-us/leadership/">Board and senior management</a></div>
+<p class="lede">Our board and top management are industry stalwarts with decades of experience.</p><div class="faces">{faces}</div></div></section>
+
+<section class="section"><div class="wrap two-up about-more"><a class="more-card" href="/about-us/our-culture/"><span class="more-ph">{img(mission_img, '')}</span><h3>Life at ADF</h3><p>Our culture, values and code of conduct, and what it is like to work with us.</p><span class="more-l">Our culture</span></a>
+<a class="more-card" href="/csr-initiatives/"><span class="more-ph">{img(up + '2021/08/OP5small.jpg', '')}</span><h3>Feeding tomorrow</h3><p>Our CSR work in education, health, hunger relief, women empowerment and the environment.</p><span class="more-l">CSR initiatives</span></a></div></section>
+
+<section class="section mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Our brand family</h2><a href="/our-brands/">See all brands</a></div><div class="logos">{logos}</div></div></section>
+
+<section class="section deep"><div class="wrap cta-band"><div><h2>Work with ADF</h2><p style="margin:0">Distribution, export and private label partnerships, or any question about our company.</p></div>
+<div class="actions"><a class="btn on-dark" href="/contact-us/?type=trade" data-enquire data-type="trade">Partner with us</a><a class="btn ghost" style="border-color:#fff;color:#fff" href="/careers/">Careers</a></div></div></section>'''
+    layout(path, 'About ADF Foods', body, purpose_line[:150], [('About us', None)])
+
+
 def build_about():
-    build_generic('/about-us/', 'About ADF Foods', crumbs=[('About us', None)], extra=trade_band())
+    build_about_page()
     build_generic('/about-us/our-purpose/', 'Our purpose', crumbs=[('About us', '/about-us/'), ('Our purpose', None)])
     build_generic('/about-us/our-culture/', 'Our culture', crumbs=[('About us', '/about-us/'), ('Our culture', None)],
                   extra='<section class="section deep"><div class="wrap cta-band"><h2>Work with people who love food</h2><div class="actions"><a class="btn on-dark" href="/careers/">See careers at ADF</a></div></div></section>')
