@@ -668,3 +668,4 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
   .journey.vert .j-year{font-size:17px}
 }
 @media (max-width:760px){.purpose-txt:not(:has(details[open]))>p:first-child{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}}
+.af b .plus{font-size:.55em!important;color:var(--turmeric)!important;margin:0 0 0 3px!important;vertical-align:.7em;font-family:var(--text);font-weight:400}
