@@ -582,12 +582,12 @@ def build_about_page():
 <div class="hero-photo">{img(up + '2021/08/OP2small.jpg', 'ADF Foods', lazy=False)}</div></div></section>
 <section class="about-facts"><div class="wrap af-row">{facts_strip}</div></section>
 
-<section class="section" id="purpose"><div class="wrap purpose"><div><h2>Our purpose</h2><p class="mission-q">“{esc(culture_line)}”</p><p class="note">The ADF family</p></div>
-<div class="prose"><p class="lede">{facts(p_main.strip())}</p><p>{esc(culture_text)}</p><div class="actions">{cta('Our culture', '/about-us/our-culture/')}</div></div></div></section>
+<section class="section tight" id="purpose"><div class="wrap purpose"><div><h2>Our purpose</h2><p class="mission-q">“{esc(culture_line)}”</p></div>
+<div class="purpose-txt"><p>{facts(p_main.strip())}</p><details class="readmore"><summary>Read more</summary><p>{esc(culture_text)}</p><p><a href="/about-us/our-culture/">Our culture</a></p></details></div></div></section>
 
-<section class="section mist" id="story"><div class="wrap split"><div class="media">{img(up + '2021/08/OP3small.jpg', 'The ADF kitchen')}</div>
-<div><h2>Our story</h2><p class="lede">{facts(story)}</p><p>From that first store in Kala Ghoda, we grew brand by brand and market by market. These are the moments that shaped us.</p></div></div>
-<div class="wrap"><ol class="journey about-journey">{journey}</ol></div></section>
+<section class="section tight mist" id="story"><div class="wrap story"><div><h2>Our story</h2><p>{facts(story)}</p>
+<div class="actions"><a class="btn ghost small" href="/about-us/leadership/">Meet our leadership</a></div></div>
+<ol class="journey vert">{journey}</ol></div></section>
 
 <section class="section" id="what-we-do"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>What we do</h2><a href="/our-brands/">All brands and products</a></div>
 <div class="pillars">{pill}</div></div></section>
