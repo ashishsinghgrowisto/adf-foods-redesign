@@ -49,7 +49,9 @@ def alnum(s): return bool(re.search(r'[A-Za-z0-9]', s or ''))
 def page_title(path):
     p = inv.get(path)
     t = (p or {}).get('title', '') if p else ''
-    return re.split(r'\s+[-|–]\s+', t)[0].strip() or path.strip('/').split('/')[-1].replace('-', ' ').title()
+    t = re.split(r'\s+[-|–]\s+', t)[0].strip() or path.strip('/').split('/')[-1].replace('-', ' ').title()
+    t = re.sub(r'\s*[-–]\s*(Camel|Soul|Aeroplane|Ashoka)\s*$', '', t, flags=re.I).strip()
+    return {'Flavouredmilk drinks': 'Flavoured milk drinks'}.get(t, t)
 
 # ---------- block parsing ----------
 def items(path, keep_testimonials=False):
@@ -160,26 +162,100 @@ for cat in PLP:
             PRODUCTS.append(pr); by_cat.setdefault(cat, []).append(pr)
 
 # ---------- layout ----------
+CLEAN_SUFFIX = re.compile(r'\s*[-–]\s*(Camel|Soul|Aeroplane|Ashoka|Truly Indian|Khansaama)\s*$', re.I)
+def clean_cat(t):
+    t = CLEAN_SUFFIX.sub('', t).strip()
+    return {'Flavouredmilk drinks': 'Flavoured milk drinks'}.get(t, t)
+
+def cat_img(base):
+    for v in LINKS.values():
+        for src, href in v.get('imgLinks', []):
+            if local(href).split('#')[0] == base: return src
+    return ''
+
+def brand_intro(bp):
+    for s in sections(bp):
+        for i in s['items']:
+            if i['k'] == 'text' and len(i['text']) > 60:
+                first = re.split(r'(?<=[.!?])\s', i['text'])[0]
+                return first if len(first) < 170 else first[:165].rsplit(' ', 1)[0] + '…'
+    return ''
+
+def mega_tile(href, title, count):
+    src = cat_img(href)
+    c = f'<small>{count} product{"s" if count != 1 else ""}</small>' if count else ''
+    return f'<a class="mt" href="{href}"><span class="mt-ph">{img(src, "") if src else ""}</span><span class="mt-t">{esc(title)}{c}</span></a>'
+
 def nav_html():
-    brand_cols = ''
-    for slug, name in BRANDS.items():
+    tabs, panels = '', ''
+    for n, (slug, name) in enumerate(BRANDS.items()):
         bp = f'/our-brands/{slug}/'
-        links = ''.join(f'<li><a href="{c}">{esc(page_title(c))}</a></li>' for c in cats_of(bp)[:8])
+        cats = cats_of(bp)
+        n_prod = sum(len(by_cat.get(c, [])) for c in cats)
+        logo = BRAND_LOGO.get(bp, '')
+        sel = 'true' if n == 0 else 'false'
+        tabs += (f'<button class="bt" role="tab" id="bt-{slug}" aria-selected="{sel}" aria-controls="bp-{slug}" tabindex="{0 if n == 0 else -1}">'
+                 f'<span class="bt-logo">{img(logo, "")}</span><span class="bt-name">{name}<small>{len(cats)} range{"s" if len(cats) != 1 else ""} · {n_prod} products</small></span></button>')
+        groups = []
+        if slug == 'ashoka':
+            frozen = lambda c: '/frozen-products/' in c or c.endswith('/tandoor-breads/')
+            groups = [('Shelf-stable', '/our-brands/ashoka/shelf-table-products/', [c for c in cats if not frozen(c)]),
+                      ('Frozen', '/our-brands/ashoka/frozen-products/', [c for c in cats if frozen(c)])]
+        elif slug == 'soul':
+            groups = [('Soul India', '/our-brands/soul/soul-india/', cats)]
+        else:
+            groups = [(None, None, cats)]
+        cols = ''
+        for gname, ghref, gcats in groups:
+            tiles = ''.join(mega_tile(c, clean_cat(page_title(c)), len(by_cat.get(c, []))) for c in gcats)
+            head = f'<p class="mg-h"><a href="{ghref}">{gname}</a></p>' if gname else ''
+            cols += f'<div class="mg-group">{head}<div class="mt-grid">{tiles}</div></div>'
         if slug == 'soul':
-            links = '<li><a href="/our-brands/soul/soul-india/">Soul India</a></li><li><a href="/our-brands/soul/soul-uk/">Soul UK</a></li>' + links
-        brand_cols += f'<div><h4><a href="{bp}">{name}</a></h4><ul>{links}</ul></div>'
-    return f'''<ul class="nav" id="nav">
-<li><button data-drop aria-expanded="false">About us</button><div class="drop"><ul>
-<li><a href="/about-us/">Who we are</a></li><li><a href="/about-us/leadership/">Leadership</a></li><li><a href="/about-us/our-culture/">Our culture</a></li><li><a href="/csr-initiatives/">CSR initiatives</a></li></ul></div></li>
-<li><button data-drop aria-expanded="false">Our brands</button><div class="drop mega">{brand_cols}
-<div class="mega-foot"><a href="/our-brands/">All brands</a><a href="/our-brands/consumer-focused-solutions/">Consumer focused solutions</a><a href="/catalogue/">Download catalogues</a></div></div></li>
-<li><button data-drop aria-expanded="false">Investors</button><div class="drop"><ul>
-<li><a href="/investors/">Investor overview</a></li><li><a href="/investors/financial-information/">Financial information</a></li><li><a href="/investors/corporate/">Corporate governance &amp; filings</a></li><li><a href="/investors/corporate-presentation/">Presentations &amp; concalls</a></li><li><a href="/investors/policies/">Policies</a></li><li><a href="/investor/investor-awareness/">Investor awareness</a></li><li><a href="/faq/">Investor FAQ</a></li></ul></div></li>
-<li><a href="/adf-kitchen/">ADF Kitchen</a></li>
-<li><button data-drop aria-expanded="false">Media</button><div class="drop"><ul><li><a href="/media/">Media centre</a></li><li><a href="/in-the-news/">In the news</a></li></ul></div></li>
-<li><a href="/careers/">Careers</a></li>
-<li><a href="/contact-us/">Contact</a></li>
-</ul>'''
+            cols += '<div class="mg-group"><p class="mg-h"><a href="/our-brands/soul/soul-uk/">Soul UK</a></p><div class="mt-grid">' + mega_tile('/our-brands/soul/soul-uk/', 'Soul UK range', 0) + '</div></div>'
+        hero = (LINKS.get(bp, {}).get('bgs') or [''])[0]
+        feat = (f'<aside class="mg-feat"><div class="mg-feat-ph">{img(hero, name)}</div><p class="mg-feat-t">{name}</p>'
+                f'<p class="mg-feat-d">{facts(brand_intro(bp))}</p><div class="mg-feat-a"><a class="btn small" href="{bp}">Explore {name}</a>{amazon_btn(slug, "btn amazon small")}</div></aside>')
+        panels += f'<div class="bpanel" role="tabpanel" id="bp-{slug}" aria-labelledby="bt-{slug}"{"" if n == 0 else " hidden"}><div class="bp-cats">{cols}</div>{feat}</div>'
+    brands_mega = f'''<div class="mega mega-brands" id="mega-brands"><div class="wrap mg-in">
+<div class="mg-rail" role="tablist" aria-label="Brands" aria-orientation="vertical">{tabs}</div>
+<div class="mg-body">{panels}</div></div>
+<div class="mg-foot"><div class="wrap"><a href="/our-brands/">All brands</a><a href="/our-brands/consumer-focused-solutions/">Consumer focused solutions</a><a href="/catalogue/">Download catalogues</a><a class="mg-foot-cta" href="/contact-us/?type=trade">Trade or distributor enquiry</a></div></div></div>'''
+
+    def link_card(href, title, desc, src=''):
+        ph = f'<span class="lc-ph">{img(src, "")}</span>' if src else ''
+        return f'<a class="lc" href="{href}">{ph}<span><b>{esc(title)}</b><small>{esc(desc)}</small></span></a>'
+    up = LIVE + '/wp-content/uploads/'
+    about_mega = f'''<div class="mega" id="mega-about"><div class="wrap mg-in mg-simple">
+<div class="lc-grid">{link_card('/about-us/', 'Who we are', 'From a dry-fruit shop in Mumbai in the 1930s to a global food company', up + '2021/08/OP2small.jpg')}
+{link_card('/about-us/leadership/', 'Leadership', 'Chairman’s message, board of directors and senior management', up + '2021/09/Leadership-Bimal-Thakker-2.jpg')}
+{link_card('/about-us/our-culture/', 'Our culture', 'Our mission, vision, values and code of conduct', up + '2021/09/Our-culture-our-vision-600x281.jpg')}
+{link_card('/csr-initiatives/', 'CSR initiatives', 'Education, health, women empowerment, environment and more', up + '2021/08/OP5small.jpg')}</div>
+<aside class="mg-note"><p class="mg-feat-t">Feeding the world since 1932</p><p class="mg-feat-d">Present in 55+ countries with 180+ distributors, and manufacturing in Nadiad and Nashik.</p><a class="btn small ghost" href="/about-us/">Our story</a></aside></div></div>'''
+
+    rows = []
+    for src_, sec in (('/investors/financial-information/', 'Financial Results'), ('/investors/corporate-presentation/', 'Investor Presentation'), ('/investors/corporate-presentation/', 'Press Release')):
+        for t in DOCS.get(src_, []):
+            if t['section'] == sec and t['rows']:
+                r = t['rows'][0]; rows.append((sec, r['label'], r['links'][0] if r['links'] else '')); break
+    latest = ''.join(f'<li><a href="{esc(h)}" target="_blank" rel="noopener"><span class="badge">PDF</span><span>{esc(l)}<small>{esc(s)}</small></span></a></li>' for s, l, h in rows)
+    inv_mega = f'''<div class="mega" id="mega-inv"><div class="wrap mg-in mg-simple">
+<div class="lc-grid lc-text">{link_card('/investors/', 'Investor overview', 'Key information, latest disclosures and contacts')}
+{link_card('/investors/financial-information/', 'Financial information', 'Results, annual reports, voting results, subsidiaries')}
+{link_card('/investors/corporate/', 'Corporate governance & filings', 'Shareholding, governance reports, notices, announcements')}
+{link_card('/investors/corporate-presentation/', 'Presentations & concalls', 'Investor presentations, press releases, transcripts, audio')}
+{link_card('/investors/policies/', 'Policies', 'Company policies and familiarisation programmes')}
+{link_card('/investor/investor-awareness/', 'Investor awareness', 'IEPF campaigns and special windows for shareholders')}</div>
+<aside class="mg-note"><p class="mg-feat-t">Latest disclosures</p><ul class="mg-docs">{latest}</ul><p class="mg-feat-d">BSE 519183 · NSE ADFFOODS<br>Shareholder queries: <a href="mailto:secretarial@adf-foods.com">secretarial@adf-foods.com</a></p></aside></div></div>'''
+
+    media_mega = f'''<div class="mega mega-sm" id="mega-media"><div class="mg-in-sm">{link_card('/media/', 'Media centre', 'News coverage and videos')}{link_card('/in-the-news/', 'In the news', 'ADF Foods in the press')}</div></div>'''
+
+    def top(label, mid, panel, cls='has-mega'):
+        return f'<li class="{cls}"><button data-drop aria-expanded="false" aria-controls="{mid}">{label}<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>{panel}</li>'
+    return (f'<ul class="nav" id="nav">{top("About us", "mega-about", about_mega)}{top("Our brands", "mega-brands", brands_mega)}'
+            f'{top("Investors", "mega-inv", inv_mega)}<li><a href="/adf-kitchen/">ADF Kitchen</a></li>'
+            f'{top("Media", "mega-media", media_mega, "has-mega sm")}'
+            f'<li><a href="/careers/">Careers</a></li><li><a href="/contact-us/">Contact</a></li></ul><div class="nav-scrim" hidden></div>')
+
 
 FOOT = '''<footer class="site-footer"><div class="wrap">
 <div class="foot-grid">
