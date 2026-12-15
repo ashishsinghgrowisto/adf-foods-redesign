@@ -1172,7 +1172,7 @@ def build_articles():
             if len(c.split()) >= 2 and c in txt and p_['img'] and p_['url'] not in seen:
                 seen.add(p_['url']); hits.append((txt.index(c), p_))
         prods = [p_ for _, p_ in sorted(hits, key=lambda x: x[0])][:4]
-        shop = f'''<section class="section tight mist" id="cook"><div class="wrap"><div class="cul-head"><h2>Cook it with ADF</h2><p>Products from this article.</p></div>
+        shop = f'''<section class="section tight mist" id="cook"><div class="wrap cook-in"><div class="cul-head"><h2>Cook it with ADF</h2><p>The ADF products used in this article. Select one for pack details and where to buy it.</p></div>
 <div class="products shelf-grid">{"".join(product_card(p_) for p_ in prods)}</div></div></section>''' if prods else ''
         aside = f'''<aside class="art-aside">{f'<nav aria-label="In this article"><p class="art-k">In this article</p><ol>{toc}</ol></nav>' if toc else ''}
 <div class="art-cta"><p class="art-k">From the ADF Kitchen</p><p>Tips, trends and hacks for the way we cook and eat today.</p><a href="/adf-kitchen/">All articles</a>{'<a href="#cook">Products in this article</a>' if prods else ''}</div></aside>'''

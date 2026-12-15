@@ -1113,3 +1113,16 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
   .art-hero .cul-ph::after{display:none}
   .art-hero .cul-ph img{aspect-ratio:16/9}
 }
+
+/* Product card images: always a fixed square frame, pack shot contained, white backgrounds blended */
+.product .ph{position:relative;aspect-ratio:1;overflow:hidden;min-height:0;display:block}
+.product .ph img{position:absolute;inset:9%;width:82%;height:82%;object-fit:contain;mix-blend-mode:multiply;filter:none}
+.shelf-grid .product .ph img{filter:none}
+.shelf-grid .product:hover .ph img{transform:scale(1.04)}
+/* Cook it with ADF: heading beside the products */
+.cook-in{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:var(--s5);align-items:start}
+.cook-in .cul-head{display:block;margin:0}
+.cook-in .cul-head p{margin-top:10px}
+#cook .cook-in .products{grid-template-columns:repeat(auto-fill,minmax(210px,260px));justify-content:start}
+@media (max-width:900px){.cook-in{grid-template-columns:1fr;gap:16px}}
+@media (max-width:760px){#cook .cook-in .products{grid-template-columns:repeat(2,minmax(0,1fr))}}
