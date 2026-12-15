@@ -423,7 +423,7 @@ JOURNEY = [  # each line is from ADF's own website or annual reports
     ('1960', 'Aeroplane takes off', 'ADF launches the Aeroplane brand of pickles and starts exporting to the UK, USA and GCC countries.'),
     ('1960s', 'Camel joins the family', 'ADF acquires Camel, which grows into a favourite across Iraq and the Gulf.'),
     ('2017', 'Award-winning ranges', 'ADF Soul wins a Great Taste Award; Truly Indian organic wins two silver SOFI awards.'),
-    ('Today', 'Feeding the world', 'Six brands, 180+ distributors and 55+ countries, made in Nadiad and Nashik.'),
+    ('Today', 'Feeding the world', '180+ distributors in 55+ countries, with our food made in Nadiad and Nashik.'),
 ]
 
 def enquiry_form(prefix, ftype):
@@ -553,8 +553,10 @@ def build_about_page():
     mission_img = next((i['src'] for i in vitems if i['k'] == 'card' and i['title'] == 'Our Mission'), up_img := LIVE + '/wp-content/uploads/2021/08/OP3small.jpg')
     qa = next(i['text'] for s in sections('/our-brands/') if s['title'] == 'Quality assurance' for i in s['items'] if i['k'] == 'text')
     lit = items('/about-us/leadership/')
-    board = [i for i in lit if i['k'] == 'card' and i['title'].upper() == i['title']]
+    bio_keys = [b_[0].split(',')[0].replace(' ', '').upper()[:8] for b_ in bios]
+    board = [i for i in lit if i['k'] == 'card' and i['title'].split(',')[0].replace(' ', '').upper()[:8] in bio_keys]
     roles = {x['title']: lit[n + 1]['text'] for n, x in enumerate(lit) if x['k'] == 'card' and n + 1 < len(lit) and lit[n + 1]['k'] == 'text'}
+    culture_line = next((i['text'] for s_ in sections('/about-us/our-culture/') for i in s_['items'] if i['k'] == 'sub' and 'chaotic' in i['text']), mission)
     up = LIVE + '/wp-content/uploads/'
     n_prod = len(PRODUCTS)
 
@@ -563,13 +565,14 @@ def build_about_page():
         ('50<span class="plus">+</span>', 'years serving the Gulf'), ('2', 'manufacturing sites in India')))
     pillars = [
         ('Manufacturing & export', 'Our core business: we make our food in Nadiad (Gujarat) and Nashik (Maharashtra) and export it to 55+ countries.', '/our-brands/', 'Our brands'),
-        ('Global brands', f'Six brands (Ashoka, Aeroplane, Camel, Soul, Truly Indian and Khansaama) with {n_prod} products across frozen, ready-to-eat and pantry foods.', '/our-brands/', 'Explore the brands'),
+        ('Global brands', f'Ashoka, Aeroplane, Camel, Soul, Truly Indian and Khansaama: {n_prod} products across frozen, ready-to-eat and pantry foods.', '/our-brands/', 'Explore the brands'),
         ('Agency distribution & domestic business', 'An agency distribution network and a domestic business, alongside our manufacturing and exports.', '/contact-us/?type=trade', 'Trade enquiries'),
         ('USA subsidiary', 'A USA subsidiary that deals in Mexican and plant-based foods, agency distribution and more.', '/contact-us/', 'Contact the team'),
     ]
     pill = ''.join(f'<article class="pillar"><span class="pillar-n" aria-hidden="true"></span><h3>{esc(t)}</h3><p>{esc(d)}</p><a href="{h}">{esc(l)}</a></article>' for t, d, h, l in pillars)
     vals = ''.join(f'<li><span class="v-ph">{img(src, "")}</span><div><h4>{esc(t)}</h4><p>{esc(d)}</p></div></li>' for t, d, src in values)
-    faces = ''.join(f'<a class="face" href="/about-us/leadership/"><span class="face-ph">{img(b["src"], b["title"].title())}</span><b>{esc(b["title"].title())}</b><small>{esc(roles.get(b["title"], "Director"))}</small></a>' for b in board[:8])
+    fn = lambda t: re.sub(r'\bIas\b', 'IAS', t.title())
+    faces = ''.join(f'<a class="face" href="/about-us/leadership/"><span class="face-ph">{img(b["src"], fn(b["title"]))}</span><b>{esc(fn(b["title"]))}</b><small>{esc(roles.get(b["title"], "Director"))}</small></a>' for b in board[:8])
     logos = ''.join(f'<a class="logo-tile" href="/our-brands/{s_}/" aria-label="{n_}">{img(BRAND_LOGO.get(f"/our-brands/{s_}/", ""), n_)}</a>' for s_, n_ in BRANDS.items())
     journey = ''.join(f'<li><span class="j-year">{y}</span><h3>{esc(t)}</h3><p>{esc(d)}</p></li>' for y, t, d in JOURNEY)
 
@@ -579,7 +582,7 @@ def build_about_page():
 <div class="hero-photo">{img(up + '2021/08/OP2small.jpg', 'ADF Foods', lazy=False)}</div></div></section>
 <section class="about-facts"><div class="wrap af-row">{facts_strip}</div></section>
 
-<section class="section" id="purpose"><div class="wrap purpose"><div><h2>Our purpose</h2><p class="mission-q">“{esc(mission)}”</p><p class="note">Our mission</p></div>
+<section class="section" id="purpose"><div class="wrap purpose"><div><h2>Our purpose</h2><p class="mission-q">“{esc(culture_line)}”</p><p class="note">The ADF family</p></div>
 <div class="prose"><p class="lede">{facts(p_main.strip())}</p><p>{esc(culture_text)}</p><div class="actions">{cta('Our culture', '/about-us/our-culture/')}</div></div></div></section>
 
 <section class="section mist" id="story"><div class="wrap split"><div class="media">{img(up + '2021/08/OP3small.jpg', 'The ADF kitchen')}</div>
