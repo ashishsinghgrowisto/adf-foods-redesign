@@ -596,9 +596,9 @@ def build_about_page():
 <ul class="q-list"><li><b>Nadiad, Gujarat</b><span>Registered office and factory, 83/86 G.I.D.C. Industrial Estate</span></li><li><b>Nashik, Maharashtra</b><span>Manufacturing facility</span></li></ul></div>
 <div class="media">{img(up + '2021/08/OB4-800x533.jpg', 'ADF manufacturing facility')}</div></div></section>
 
-<section class="section" id="values"><div class="wrap mvv"><article class="mvv-card"><h3>Our mission</h3><p>{esc(mission)}</p></article>
-<article class="mvv-card"><h3>Our vision</h3><p>{esc(vision)}</p></article>
-<article class="mvv-card values"><h3>Our values</h3><ul>{vals}</ul></article></div></section>
+<section class="section tight" id="values"><div class="wrap"><div class="mvv">
+<div class="mvv-mv"><div><h3>Our mission</h3><p>{esc(mission)}</p></div><div><h3>Our vision</h3><p>{esc(vision)}</p></div></div>
+<div class="mvv-values"><h3>Our values</h3><ul>{vals}</ul></div></div></div></section>
 
 <section class="section mist" id="leadership"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Our leadership</h2><a href="/about-us/leadership/">Board and senior management</a></div>
 <p class="lede">Our board and top management are industry stalwarts with decades of experience.</p><div class="faces">{faces}</div></div></section>

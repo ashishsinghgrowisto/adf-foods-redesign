@@ -567,16 +567,19 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
 .q-list li{padding:14px 0;border-bottom:1px solid rgba(197,161,90,.45);display:grid;grid-template-columns:200px 1fr;gap:16px}
 .q-list b{color:var(--gold-hi);font-weight:600}
 .q-list span{color:#e9e1d3}
-.mvv{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:var(--s3)}
-.mvv-card{border:1px solid var(--line);border-top:2px solid var(--turmeric);padding:var(--s4) var(--s3);background:#fff}
-.mvv-card h3{font-size:28px}
-.mvv-card>p{font:500 21px/1.4 var(--display);color:var(--curry);margin:0}
-.mvv-card ul{list-style:none;margin:0;padding:0;display:grid;gap:16px}
-.mvv-card li{display:grid;grid-template-columns:52px 1fr;gap:14px;align-items:start}
-.v-ph{width:52px;height:52px;border-radius:50%;overflow:hidden;border:1px solid var(--line)}
+.mvv{display:grid;grid-template-columns:1fr 1.7fr;border:1px solid var(--line);border-top:2px solid var(--turmeric);background:#fff}
+.mvv h3{font-size:22px;margin:0 0 8px}
+.mvv-mv{display:grid;grid-template-rows:auto auto;border-right:1px solid var(--line)}
+.mvv-mv>div{padding:22px 26px}
+.mvv-mv>div+div{border-top:1px solid var(--line)}
+.mvv-mv p{font:500 17px/1.4 var(--display);color:var(--curry);margin:0}
+.mvv-values{padding:22px 26px}
+.mvv-values ul{list-style:none;margin:4px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.mvv-values li{display:flex;flex-direction:column;gap:6px}
+.v-ph{width:44px;height:44px;border-radius:50%;overflow:hidden;border:1px solid var(--line)}
 .v-ph img{width:100%;height:100%;object-fit:cover}
-.mvv-card h4{margin:2px 0 2px;font-size:16px}
-.mvv-card li p{margin:0;font-size:14.5px;color:var(--muted)}
+.mvv-values h4{margin:4px 0 0;font-size:15.5px}
+.mvv-values li p{margin:0;font-size:14px;line-height:1.45;color:var(--muted)}
 .faces{display:grid;grid-template-columns:repeat(8,1fr);gap:var(--s2);margin-top:var(--s3)}
 .face{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:var(--ink)}
 .face-ph{aspect-ratio:4/5;-webkit-mask:var(--archm);mask:var(--archm);background:#e8dfd0;overflow:hidden}
@@ -597,7 +600,7 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
 .logo-tile{background:#fff;border:1px solid var(--line);aspect-ratio:3/2;display:flex;align-items:center;justify-content:center;padding:14px}
 .logo-tile img{max-height:100%;width:auto;object-fit:contain}
 .logo-tile:hover{border-color:var(--turmeric)}
-@media (max-width:1100px){.faces{grid-template-columns:repeat(4,1fr)}.pillars{grid-template-columns:repeat(2,1fr)}.mvv{grid-template-columns:1fr 1fr}.mvv .values{grid-column:1/-1}}
+@media (max-width:1100px){.faces{grid-template-columns:repeat(4,1fr)}.pillars{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:760px){
   .af-row{grid-template-columns:repeat(3,1fr)}
   .af{padding:14px 10px;border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -614,12 +617,6 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
   .pillar p{font-size:13px;line-height:1.4}
   .pillar a{font-size:13px}
   .q-list li{grid-template-columns:1fr;gap:2px;padding:10px 0}
-  .mvv{grid-template-columns:1fr 1fr;gap:12px}
-  .mvv-card{padding:16px 14px}
-  .mvv-card h3{font-size:19px;margin-bottom:8px}
-  .mvv-card>p{font-size:15.5px}
-  .mvv-card li{grid-template-columns:40px 1fr;gap:10px}
-  .v-ph{width:40px;height:40px}
   .faces{grid-template-columns:repeat(4,1fr);gap:10px}
   .face b{font-size:12.5px}.face small{display:none}
   .about-more{grid-template-columns:1fr 1fr;gap:12px}
@@ -631,3 +628,6 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
 }
 .af b .plus{display:inline!important;margin:0 0 0 2px}
 .mission-q{max-width:26ch}
+@media (max-width:900px){.mvv{grid-template-columns:1fr}.mvv-mv{grid-template-rows:none;grid-template-columns:1fr 1fr;border-right:0;border-bottom:1px solid var(--line)}.mvv-mv>div+div{border-top:0;border-left:1px solid var(--line)}}
+@media (max-width:760px){.mvv h3{font-size:18px;margin-bottom:4px}.mvv-mv>div,.mvv-values{padding:14px}.mvv-mv p{font-size:14.5px}
+.mvv-values ul{gap:12px}.v-ph{width:36px;height:36px}.mvv-values h4{font-size:13.5px}.mvv-values li p{font-size:12.5px;line-height:1.4}}
