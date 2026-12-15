@@ -617,9 +617,49 @@ def build_about_page():
 def build_about():
     build_about_page()
     build_generic('/about-us/our-purpose/', 'Our purpose', crumbs=[('About us', '/about-us/'), ('Our purpose', None)])
-    build_generic('/about-us/our-culture/', 'Our culture', crumbs=[('About us', '/about-us/'), ('Our culture', None)],
-                  extra='<section class="section deep"><div class="wrap cta-band"><h2>Work with people who love food</h2><div class="actions"><a class="btn on-dark" href="/careers/">See careers at ADF</a></div></div></section>')
+    build_culture()
     build_generic('/our-brands/consumer-focused-solutions/', 'Consumer focused solutions', crumbs=[('Our brands', '/our-brands/'), ('Consumer focused solutions', None)], extra=trade_band())
+
+def build_culture():
+    path = '/about-us/our-culture/'
+    cul = {s_['title']: s_ for s_ in sections(path)}
+    first = cul['Our Culture']['items']
+    quote = next(i['text'] for i in first if i['k'] == 'sub')
+    love = next(i['text'] for i in first if i['k'] == 'text')
+    mission = next(i['text'] for i in cul['Our Mission']['items'] if i['k'] == 'text')
+    vitems = cul['Our Vision']['items']
+    vision = next(i['text'] for i in vitems if i['k'] == 'text')
+    guide = next((t for t in cul if t and t.startswith('Our mission, vision and values')), '')
+    cards = {i['title']: i['src'] for i in vitems if i['k'] == 'card'}
+    values = []
+    for n, i in enumerate(vitems):
+        if i['k'] == 'card' and i['title'].isupper() and n + 1 < len(vitems) and vitems[n + 1]['k'] == 'text':
+            values.append((i['title'].capitalize(), vitems[n + 1]['text'], i['src']))
+    conduct = next(i['text'] for i in cul['Code of Conduct']['items'] if i['k'] == 'text')
+    hero_img = cards.get('Our Vision', '')
+    vals = ''.join(f'<li><span class="cv-ic">{img(src, "")}</span><div><h3>{esc(t)}</h3><p>{esc(d)}</p></div></li>' for t, d, src in values)
+    body = f'''
+<section class="cul-hero"><div class="wrap cul-hero-in">
+<div><h1>Our culture</h1><p class="cul-q">{esc(quote)}</p><p class="cul-love">{esc(love)}</p>
+<div class="actions"><a class="btn on-dark" href="#guide">Mission and values</a><a class="btn ghost light" href="/careers/">Careers at ADF</a></div></div>
+<div class="cul-ph">{img(hero_img, 'Hands kneading dough in the ADF kitchen', lazy=False)}</div>
+</div></section>
+
+<section class="section tight" id="guide"><div class="wrap">
+<div class="cul-head"><h2>What guides us</h2><p>{esc(guide)}</p></div>
+<div class="cul-mv">
+<article class="cmv"><span class="cmv-ph">{img(cards.get('Our Mission', ''), '')}</span><div><h3>Our mission</h3><p>{esc(mission)}</p></div></article>
+<article class="cmv"><span class="cmv-ph">{img(cards.get('Our Values', ''), '')}</span><div><h3>Our vision</h3><p>{esc(vision)}.</p></div></article>
+</div>
+<div class="cul-vals"><h3>Our values</h3><ul>{vals}</ul></div>
+</div></section>
+
+<section class="section deep"><div class="wrap cul-end">
+<div class="cul-coc"><h2>Code of conduct</h2><p>{esc(conduct)}.</p><a href="/investors/policies/">Read our company policies</a></div>
+<div class="cul-cta"><h2>Work with people who love food</h2><p>From the kitchen to the shop floor, we hire people who care about taste, quality and integrity.</p>
+<div class="actions"><a class="btn on-dark" href="/careers/">See careers at ADF</a><a class="btn ghost light" href="/about-us/leadership/">Meet our leadership</a></div></div>
+</div></section>'''
+    layout(path, 'Our culture', body, quote[:150], [('About us', '/about-us/'), ('Our culture', None)])
 
 def build_leadership():
     path = '/about-us/leadership/'
