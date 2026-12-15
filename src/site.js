@@ -12,7 +12,12 @@
     });
     if (scrim) scrim.hidden = !$('.nav li.open:not(.sm)');
   }
+  function setNavTop() {
+    var h = document.querySelector('.site-header');
+    if (h) document.documentElement.style.setProperty('--navtop', Math.max(0, h.getBoundingClientRect().bottom) + 'px');
+  }
   function openItem(li) {
+    setNavTop();
     closeAll(li);
     li.classList.add('open'); $('[data-drop]', li).setAttribute('aria-expanded', 'true');
     if (scrim) scrim.hidden = !desktop() || li.classList.contains('sm');
@@ -61,6 +66,7 @@
   });
   var mt = $('.menu-toggle');
   if (mt) mt.addEventListener('click', function () {
+    setNavTop();
     var n = $('.nav'); var s = n.classList.toggle('show'); mt.setAttribute('aria-expanded', s ? 'true' : 'false');
   });
 

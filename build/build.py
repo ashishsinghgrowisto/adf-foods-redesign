@@ -287,9 +287,10 @@ def layout(path, title, body, desc='', crumbs=None, band=None):
 <title>{esc(title)} | ADF Foods</title><meta name="description" content="{esc(desc or title)}">
 <link rel="canonical" href="{LIVE}{path}"><meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gloock&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/site.css"><link rel="icon" href="{LOGO}"></head><body>
 <a class="skip" href="#main">Skip to content</a>
+<div class="topbar"><div class="wrap"><span class="tick">BSE 519183 &nbsp;·&nbsp; NSE ADFFOODS</span><div class="tb-right"><a href="/investors/">Investors</a><a href="/media/">Media</a><a href="/careers/">Careers</a><a href="mailto:info@adf-foods.com">info@adf-foods.com</a></div></div></div>
 <header class="site-header"><div class="wrap bar"><a class="logo" href="/" aria-label="ADF Foods home"><img src="{LOGO}" alt="ADF Foods" width="120" height="46"></a>
 {nav_html()}
 <button class="icon-btn" data-search-open aria-label="Search the site"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
@@ -899,7 +900,7 @@ def build_404():
 def main():
     if os.path.isdir(OUT): shutil.rmtree(OUT)
     os.makedirs(os.path.join(OUT, 'assets'))
-    for f in ('site.css', 'site.js'): shutil.copy(os.path.join(SRC, f), os.path.join(OUT, 'assets', f))
+    for f in ('site.css', 'site.js', 'lattice.svg', 'arch-outline.svg'): shutil.copy(os.path.join(SRC, f), os.path.join(OUT, 'assets', f))
     build_home(); build_about(); build_leadership(); build_brands_hub()
     for slug in BRANDS: build_brand(f'/our-brands/{slug}/')
     build_brand('/our-brands/soul/soul-india/'); build_brand('/our-brands/soul/soul-uk/')
