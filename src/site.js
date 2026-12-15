@@ -119,6 +119,28 @@
     $$('[data-filter-group="' + btn.getAttribute('data-show-all') + '"] .chip').forEach(function (c) { c.addEventListener('click', open); });
   });
 
+  // Product sliders: arrows only when the cards do not fit in one row
+  $$('[data-slider]').forEach(function (sl) {
+    var track = $('.ps-track', sl), btns = $$('.ps-btn', sl), nav = $('.pslider-nav', sl);
+    function update() {
+      var over = track.scrollWidth > track.clientWidth + 4;
+      ($('.pslider', sl) || sl).classList.toggle('scrolls', over);
+      nav.hidden = !over;
+      btns[0].disabled = track.scrollLeft <= 4;
+      btns[1].disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
+    }
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var card = track.firstElementChild, step = card ? card.getBoundingClientRect().width + 18 : track.clientWidth;
+        track.scrollBy({ left: step * Number(b.getAttribute('data-dir')) * Math.max(1, Math.floor(track.clientWidth / step)), behavior: 'smooth' });
+      });
+    });
+    track.addEventListener('scroll', update, { passive: true });
+    addEventListener('resize', update);
+    addEventListener('load', update);
+    update();
+  });
+
   // Document library: one section at a time, latest year first, search across all
   var docs = $('.docs.tabbed'), hits = $('.doc-hits');
   function showSec(id, focus) {

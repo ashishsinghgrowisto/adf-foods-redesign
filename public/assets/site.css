@@ -1126,3 +1126,19 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
 #cook .cook-in .products{grid-template-columns:repeat(auto-fill,minmax(210px,260px));justify-content:start}
 @media (max-width:900px){.cook-in{grid-template-columns:1fr;gap:16px}}
 @media (max-width:760px){#cook .cook-in .products{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Product slider (Cook it with ADF) */
+.pslider{position:relative;min-width:0}
+#cook .cook-in .ps-track{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:minmax(210px,240px);gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:4px;overscroll-behavior-x:contain}
+.ps-track::-webkit-scrollbar{display:none}
+.ps-track>*{scroll-snap-align:start}
+.ps-track:focus-visible{outline:2px solid var(--leaf);outline-offset:4px}
+.pslider-nav{display:flex;gap:8px;justify-content:flex-end;margin:-52px 0 14px}
+.ps-btn{width:40px;height:40px;border:1px solid var(--curry);background:#fff;color:var(--curry);font:400 24px/1 var(--body);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.ps-btn:hover:not(:disabled){background:var(--curry);color:#fff}
+.ps-btn:disabled{opacity:.35;cursor:default}
+.pslider.scrolls::after{content:"";position:absolute;right:0;top:0;bottom:4px;width:40px;background:linear-gradient(90deg,rgba(243,237,227,0),var(--mist));pointer-events:none}
+@media (max-width:900px){.pslider-nav{margin:0 0 10px}}
+@media (max-width:760px){#cook .cook-in .ps-track{grid-auto-columns:46%;gap:10px}.ps-btn{width:36px;height:36px}}
+.cook-in .pslider-nav{margin:18px 0 0;justify-content:flex-start}
+@media (max-width:900px){.cook-in .pslider-nav{margin:12px 0 0}}
