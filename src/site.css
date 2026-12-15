@@ -400,3 +400,8 @@ mark.tbc{background:none;border-bottom:2px dotted var(--turmeric);color:inherit;
 ::selection{background:var(--gold-hi);color:var(--ink)}
 .card.flat .ph,.split .media.wide img{-webkit-mask:none;mask:none;border-radius:var(--r)}
 .card.icon .ph{-webkit-mask:none;mask:none;border:1px solid var(--line)}
+.split .media.wide img[src$="map.png"]{filter:sepia(1) saturate(1.5) hue-rotate(-14deg) brightness(.92) contrast(1.05)}
+.stat b .plus{font-family:var(--text);font-weight:300;font-size:.6em;vertical-align:.45em;margin-left:2px}
+h1{letter-spacing:-.025em}
+.hero h1{letter-spacing:-.03em}
+.claims span{border-radius:2px;border-color:var(--turmeric);color:var(--turmeric-ink)}

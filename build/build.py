@@ -410,7 +410,7 @@ def build_home():
 <div class="media">{img(LIVE + '/wp-content/uploads/2021/08/OP2small.jpg', 'ADF Foods kitchen')}</div></div></section>
 <section class="section mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Our brands</h2><a href="/our-brands/">See all brands</a></div><div class="shelf">{shelf}</div></div></section>
 <section class="section deep"><div class="wrap split"><div><h2>Our global strengths</h2><p>{facts(strengths)}</p>
-<div class="stats"><div class="stat"><b>55+</b><span>countries</span></div><div class="stat"><b>180+</b><span>distributors</span></div><div class="stat"><b>1932</b><span>our roots, in Mumbai</span></div></div></div>
+<div class="stats"><div class="stat"><b>55<span class="plus">+</span></b><span>countries</span></div><div class="stat"><b>180<span class="plus">+</span></b><span>distributors</span></div><div class="stat"><b>1932</b><span>our roots, in Mumbai</span></div></div></div>
 <div class="media wide">{img(LIVE + '/wp-content/uploads/2021/08/map.png', 'Map of countries where ADF products are sold')}</div></div></section>
 <section class="section"><div class="wrap"><h2>Feeding tomorrow: CSR initiatives</h2><p class="lede">{facts(csr_intro)}</p>
 <div class="grid g3" style="margin-top:24px">{''.join(card(c, 'card icon') for c in csr_cards)}</div><div class="actions">{cta('See our CSR initiatives', '/csr-initiatives/')}</div></div></section>
