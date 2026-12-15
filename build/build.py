@@ -211,6 +211,11 @@ def nav_html():
             cols += f'<div class="mg-group">{head}<div class="mt-grid">{tiles}</div></div>'
         if slug == 'soul':
             cols += '<div class="mg-group"><p class="mg-h"><a href="/our-brands/soul/soul-uk/">Soul UK</a></p><div class="mt-grid">' + mega_tile('/our-brands/soul/soul-uk/', 'Soul UK range', 0) + '</div></div>'
+        if len(cats) <= 3:
+            prods = [p for c in cats for p in by_cat.get(c, []) if p['img']][:6]
+            if prods:
+                pt = ''.join(f'<a class="mp" href="{p["url"]}"><span class="mp-ph">{img(p["img"], "")}</span><span>{esc(p["name"])}</span></a>' for p in prods)
+                cols += f'<div class="mg-group"><p class="mg-h">Popular products</p><div class="mp-grid">{pt}</div></div>'
         hero = (LINKS.get(bp, {}).get('bgs') or [''])[0]
         feat = (f'<aside class="mg-feat"><div class="mg-feat-ph">{img(hero, name)}</div><p class="mg-feat-t">{name}</p>'
                 f'<p class="mg-feat-d">{facts(brand_intro(bp))}</p><div class="mg-feat-a"><a class="btn small" href="{bp}">Explore {name}</a>{amazon_btn(slug, "btn amazon small")}</div></aside>')
