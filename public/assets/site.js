@@ -111,27 +111,54 @@
     });
   });
 
-  // Document search
-  $$('.doc-search').forEach(function (inp) {
-    inp.addEventListener('input', function () {
-      var q = inp.value.trim().toLowerCase();
-      $$('.doc-list li').forEach(function (li) { li.style.display = !q || li.textContent.toLowerCase().indexOf(q) > -1 ? '' : 'none'; });
-      $$('.doc-group').forEach(function (g) {
-        var any = $$('.doc-list li', g).some(function (li) { return li.style.display !== 'none'; });
-        g.style.display = any ? '' : 'none';
+  // Long product lists: first 12, then "Show all" (any filter shows everything that matches)
+  $$('[data-show-all]').forEach(function (btn) {
+    var grid = $(btn.getAttribute('data-show-all'));
+    function open() { if (grid) grid.classList.remove('clamped'); btn.parentNode.hidden = true; }
+    btn.addEventListener('click', open);
+    $$('[data-filter-group="' + btn.getAttribute('data-show-all') + '"] .chip').forEach(function (c) { c.addEventListener('click', open); });
+  });
+
+  // Document library: one section at a time, latest year first, search across all
+  var docs = $('.docs.tabbed'), hits = $('.doc-hits');
+  function showSec(id, focus) {
+    var g = id && document.getElementById(id);
+    if (!g || !g.classList.contains('doc-group')) { g = $('.doc-group'); id = g && g.id; }
+    $$('.doc-group').forEach(function (x) { x.hidden = !!docs && x !== g; });
+    $$('.docs nav a').forEach(function (a) { var on = a.getAttribute('href') === '#' + id; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+    if (focus && g) { var top = docs.getBoundingClientRect().top + scrollY - 90; if (scrollY > top) scrollTo(0, top); }
+  }
+  if (docs) {
+    $$('.docs nav a').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault(); var id = a.getAttribute('href').slice(1);
+        var s = $('.doc-search'); if (s && s.value) { s.value = ''; s.dispatchEvent(new Event('input')); }
+        showSec(id, true); history.replaceState(null, '', '#' + id);
+        if (innerWidth < 900) a.scrollIntoView({ block: 'nearest', inline: 'center' });
       });
     });
-  });
-  // Highlight current docs section
-  var docNav = $$('.docs nav a');
-  if (docNav.length && 'IntersectionObserver' in window) {
-    var io = new IntersectionObserver(function (es) {
-      es.forEach(function (e) {
-        if (e.isIntersecting) docNav.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id); });
-      });
-    }, { rootMargin: '-30% 0px -60% 0px' });
-    $$('.doc-group').forEach(function (g) { io.observe(g); });
+    showSec(location.hash.slice(1));
   }
+  // long lists open on the latest year
+  $$('.fy.toolbar').forEach(function (tb) {
+    var list = $(tb.getAttribute('data-filter-group')), first = $$('.chip', tb)[1];
+    if (list && first && $$('li', list).length > 10) first.click();
+  });
+  $$('.doc-search').forEach(function (inp) {
+    var lib = $('.docs');
+    inp.addEventListener('input', function () {
+      var q = inp.value.trim().toLowerCase(), n = 0;
+      if (lib) lib.classList.toggle('searching', !!q);
+      $$('.doc-list li').forEach(function (li) {
+        var ok = !q || li.textContent.toLowerCase().indexOf(q) > -1;
+        li.classList.toggle('nomatch', !ok); if (q && ok) n++;
+      });
+      $$('.doc-group').forEach(function (g) {
+        g.classList.toggle('nomatch', !!q && !$$('.doc-list li', g).some(function (li) { return !li.classList.contains('nomatch'); }));
+      });
+      if (hits) hits.textContent = q ? (n ? n + ' document' + (n === 1 ? '' : 's') + ' match “' + inp.value.trim() + '”' : 'No documents match “' + inp.value.trim() + '”. Try a year or a report name.') : '';
+    });
+  });
 
   // Lite YouTube embeds
   $$('.video button').forEach(function (b) {

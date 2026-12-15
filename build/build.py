@@ -616,9 +616,9 @@ def build_about_page():
 
 def build_about():
     build_about_page()
-    build_generic('/about-us/our-purpose/', 'Our purpose', crumbs=[('About us', '/about-us/'), ('Our purpose', None)])
+    build_purpose()
     build_culture()
-    build_generic('/our-brands/consumer-focused-solutions/', 'Consumer focused solutions', crumbs=[('Our brands', '/our-brands/'), ('Consumer focused solutions', None)], extra=trade_band())
+    build_cfs()
 
 def build_culture():
     path = '/about-us/our-culture/'
@@ -760,13 +760,24 @@ def build_brand(bp):
     other_cards = [i for s in secs for i in s['items'] if i['k'] == 'card']
     if bp == '/our-brands/soul/soul-uk/':
         feat = ''.join(f'<div class="product"><div class="ph">{img(c["src"], c["title"])}</div><div class="body"><h3>{esc(c["title"])}</h3><span class="meta">Soul UK</span></div></div>' for c in other_cards)
-    body = page_head(name, lede, hero, f'<div class="actions">{amazon_btn(b)}<a class="btn ghost" href="/contact-us/?type=trade&product={esc(name)}">Trade enquiry</a></div>')
-    if story or gallery:
-        body += f'<section class="section"><div class="wrap"><h2>About {esc(name)}</h2><div class="prose">{story}</div>{f"<div class=gallery-row>{gallery}</div>" if gallery else ""}</div></section>'
+    n_ranges = len(linked)
+    n_prods = len({p['url'] for c in cats_of(bp) for p in by_cat.get(c, [])})
+    stats = [(str(n_ranges), 'ranges' if n_ranges != 1 else 'range')] if n_ranges else []
+    if n_prods: stats.append((str(n_prods), 'products'))
+    stats.append(('55<span class="plus">+</span>', 'countries ADF exports to'))
+    body = f'''<section class="csr-hero brand-hero"><div class="wrap csr-hero-in">
+<div><h1>{esc(name)}</h1><p class="cul-love">{facts(lede)}</p>
+<div class="actions">{amazon_btn(b)}<a class="btn ghost light" href="/contact-us/?type=trade&product={esc(name)}" data-enquire data-type="trade">Trade enquiry</a></div></div>
+<div class="cul-ph">{img(hero, name, lazy=False)}</div></div>{hero_stats(stats)}</section>'''
     if tiles:
-        body += f'<section class="section mist"><div class="wrap"><h2>{"Our ranges" if "soul" in bp and bp.endswith("/soul/") else "Product categories"}</h2><div class="grid g4">{tiles}</div></div></section>'
+        body += f'<section class="section tight" id="cats"><div class="wrap"><div class="cul-head"><h2>{"Our ranges" if "soul" in bp and bp.endswith("/soul/") else "Product categories"}</h2><p>Choose a range to see every product in it.</p></div><div class="grid g4 cat-tiles">{tiles}</div></div></section>'
+    if story or gallery:
+        paras = [f'<p>{facts(t["text"])}</p>' for t in texts[1:]]
+        more = f'<details class="readmore"><summary>Read more</summary>{"".join(paras[1:])}</details>' if len(paras) > 1 else ''
+        body += (f'<section class="section tight mist"><div class="wrap brand-about{" has-g" if gallery else ""}"><div><h2>About {esc(name)}</h2><div class="prose">{"".join(paras[:1])}{more}</div></div>'
+                 f'{f"<div class=brand-gal>{gallery}</div>" if gallery else ""}</div></section>')
     if feat:
-        body += f'<section class="section"><div class="wrap"><h2>Featured products</h2><div class="products">{feat}</div></div></section>'
+        body += f'<section class="section tight"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Featured products</h2>{"<a href=#cats>Browse by range</a>" if linked else ""}</div><div class="products feat-prods">{feat}</div></div></section>'
     body += where_to_buy(b, name)
     crumbs = [('Our brands', '/our-brands/')]
     if bp.count('/') > 3: crumbs.append((BRANDS[b], f'/our-brands/{b}/'))
@@ -774,10 +785,9 @@ def build_brand(bp):
     layout(bp, name, body, (lede or name)[:150], crumbs)
 
 def where_to_buy(b, name):
-    return f'''<section class="section mist" id="where-to-buy"><div class="wrap split"><div><h2>Where to buy {esc(name)}</h2>
-<p>Buy {esc(name)} products from ADF's official Amazon storefront, or contact us to stock them in your store.</p>
-<div class="actions">{amazon_btn(b)}<a class="btn ghost" href="/contact-us/?type=trade&product={esc(name)}">Become a stockist</a></div>
-<p class="note">Storefront links open in a new tab.</p></div><div></div></div></section>'''
+    return f'''<section class="section deep" id="where-to-buy"><div class="wrap cta-band"><div><h2>Where to buy {esc(name)}</h2>
+<p style="margin:0">Buy from ADF's official Amazon storefront (opens in a new tab), or stock {esc(name)} in your store.</p></div>
+<div class="actions">{amazon_btn(b)}<a class="btn ghost light" href="/contact-us/?type=trade&product={esc(name)}" data-enquire data-type="trade">Become a stockist</a></div></div></section>'''
 
 def product_card(p):
     meta = ' · '.join(x for x in (p['brand_name'], p['group'] or p['cat_name']) if x)
@@ -793,11 +803,19 @@ def build_hub(hp):
     for src, href in linked:
         h = local(href); base = h.split('#')[0]
         groups.setdefault(base, []).append((src, h))
-    body = page_head(t, lede)
+    total = sum(len(by_cat.get(base, [])) for base in groups)
+    body = f'''<section class="csr-hero range-hero"><div class="wrap"><h1>{esc(t)}</h1><p class="cul-love">{facts(lede)}</p>
+<div class="actions">{amazon_btn(b)}<a class="btn ghost light" href="/contact-us/?type=trade&product={esc(BRANDS[b] + ' ' + t)}" data-enquire data-type="trade">Trade enquiry</a></div></div>
+{hero_stats([(str(len(groups)), 'ranges'), (str(total), 'products'), (esc(BRANDS[b]), 'brand')])}</section>'''
+    cards = ''
     for base, tiles in groups.items():
-        cnt = len(by_cat.get(base, []))
-        cards = ''.join(f'<a class="card" href="{h}"><div class="ph">{img(src, page_title(base))}</div><h3>{esc(tiles_title(src, base))}</h3></a>' for src, h in tiles)
-        body += f'<section class="section tight"><div class="wrap"><div class="subhead"><h2>{esc(page_title(base))}</h2><a href="{base}">See all {cnt} products</a></div><div class="grid g4">{cards}</div></div></section>'
+        prods = by_cat.get(base, [])
+        subs = list(OrderedDict.fromkeys(p_['group'] for p_ in prods if p_['group']))
+        chips = ''.join(f'<span>{esc(x)}</span>' for x in subs[:6]) + (f'<span>+{len(subs) - 6} more</span>' if len(subs) > 6 else '')
+        cards += (f'<a class="rcard" href="{base}"><span class="rcard-ph">{img(tiles[0][0], page_title(base))}</span>'
+                  f'<span class="rcard-b"><h2>{esc(page_title(base))}</h2><small>{len(prods)} product{"s" if len(prods) != 1 else ""}</small>'
+                  f'{f"<span class=rchips>{chips}</span>" if chips else ""}<span class="cause-more">See the range</span></span></a>')
+    body += f'<section class="section tight"><div class="wrap"><div class="rcards">{cards}</div></div></section>'
     body += where_to_buy(b, BRANDS[b])
     layout(hp, t, body, lede[:150], [('Our brands', '/our-brands/'), (BRANDS[b], f'/our-brands/{b}/'), (t, None)])
 
@@ -822,17 +840,30 @@ def build_plp(cp):
         chips = '<button class="chip" aria-pressed="true" data-value="all">All</button>' + ''.join(f'<button class="chip" aria-pressed="false" data-value="{slugify(g)}">{esc(g)}</button>' for g in groups)
     toolbar = f'<div class="toolbar" data-filter-group="#grid">{chips}<span class="count">{len(prods)} products</span></div>'
     grid = ''.join(product_card(p) for p in prods)
-    rel = ''
-    for r in related:
-        h = IMG2HREF.get(r['src'].split('/')[-1], '')
-        title = page_title(h.split('#')[0]) if h and h.split('#')[0] in inv else r.get('title') or r.get('alt') or 'Related range'
-        rel += f'<a class="card" href="{h}"><div class="ph">{img(r["src"], title)}</div><h3>{esc(title)}</h3></a>' if h else f'<div class="card"><div class="ph">{img(r["src"], title)}</div><h3>{esc(title)}</h3></div>'
+    rel, seen = '', {cp}
+    parent = '/' + '/'.join(cp.strip('/').split('/')[:-1]) + '/'
+    sib = [(src, local(h).split('#')[0]) for src, h in LINKS.get(parent, {}).get('imgLinks', [])]
+    if not sib:
+        sib = [(src, local(h).split('#')[0]) for src, h in LINKS.get(f'/our-brands/{b}/', {}).get('imgLinks', [])]
+    for src, base in sib:
+        if base in seen or base not in by_cat: continue
+        seen.add(base)
+        n_ = len(by_cat.get(base, []))
+        rel += f'<a class="card" href="{base}"><div class="ph">{img(src, page_title(base))}</div><h3>{esc(page_title(base))}</h3><p>{n_} product{"s" if n_ != 1 else ""}</p></a>'
+    if not rel:
+        for r in related:
+            h = IMG2HREF.get(r['src'].split('/')[-1], '')
+            base = h.split('#')[0]
+            if not h or base in seen: continue
+            seen.add(base)
+            rel += f'<a class="card" href="{h}"><div class="ph">{img(r["src"], page_title(base))}</div><h3>{esc(page_title(base))}</h3></a>'
     lede = intro[0] if intro else ''
     more = ''.join(f'<p>{facts(x)}</p>' for x in intro[1:])
     body = page_head(t, lede)
     if more: body += f'<div class="wrap prose">{more}</div>'
-    body += f'<section class="section tight"><div class="wrap">{toolbar}<div class="products" id="grid">{grid}</div></div></section>'
-    if rel: body += f'<section class="section mist"><div class="wrap"><h2>Related products</h2><div class="grid g4">{rel}</div></div></section>'
+    clamp = len(prods) > 12
+    body += f'<section class="section tight"><div class="wrap">{toolbar}<div class="products{" clamped" if clamp else ""}" id="grid">{grid}</div>{f'<div class="show-all"><button class="btn ghost" data-show-all="#grid">Show all {len(prods)} products</button></div>' if clamp else ''}</div></section>'
+    if rel: body += f'<section class="section tight mist"><div class="wrap"><div class="cul-head"><h2>More {esc(BRANDS[b])} ranges</h2></div><div class="grid g4 cat-tiles">{rel}</div></div></section>'
     crumbs = [('Our brands', '/our-brands/'), (BRANDS[b], f'/our-brands/{b}/')]
     parent = '/'.join(cp.strip('/').split('/')[:-1])
     if '/' + parent + '/' in HUBS + ['/our-brands/soul/soul-india/']:
@@ -911,10 +942,11 @@ def build_docs(path, title, lede):
         chips = ''
         if len(fys) > 1:
             chips = f'<div class="fy toolbar" data-filter-group="#list-{sid}"><button class="chip" aria-pressed="true" data-value="all">All years</button>' + ''.join(f'<button class="chip" aria-pressed="false" data-value="{slugify(f)}">{esc(f)}</button>' for f in fys) + '</div>'
-        nav += f'<a href="#{sid}">{esc(sec)}</a>'
+        n_docs = lis.count('<li ')
+        nav += f'<a href="#{sid}"><span>{esc(sec)}</span><small>{n_docs}</small></a>'
         out += f'<section class="doc-group" id="{sid}"><h2>{esc(sec)}</h2>{chips}<ul class="doc-list" id="list-{sid}">{lis or "<li class=empty>No documents yet.</li>"}</ul></section>'
     body = page_head(title, lede, actions='<label class="sr" for="ds">Search documents</label><input id="ds" class="doc-search" type="search" placeholder="Search documents, e.g. annual report 2025">')
-    body += f'<section class="section tight"><div class="wrap docs"><nav aria-label="Sections">{nav}</nav><div>{out}</div></div></section>'
+    body += f'<section class="section tight"><div class="wrap docs{" tabbed" if len(groups) > 1 else ""}"><nav aria-label="Document sections">{nav}</nav><div><p class="doc-hits" aria-live="polite"></p>{out}</div></div></section>'
     body += '<section class="section mist"><div class="wrap cta-band"><h2>Shareholder query?</h2><div class="actions"><a class="btn" href="mailto:secretarial@adf-foods.com">Email the compliance officer</a><a class="btn ghost" href="/faq/">Investor FAQ</a></div></div></section>'
     layout(path, title, body, lede[:150], [('Investors', '/investors/'), (title, None)])
     for tb in tables:
@@ -922,18 +954,84 @@ def build_docs(path, title, lede):
             SEARCH.append({'t': r['label'][:120], 'u': f'{path}#{slugify(tb["section"] or title)}', 'k': f'{title} · {tb["section"]} {tb["group"]}'.strip()})
     return total
 
+def hero_stats(rows):
+    return '<div class="wrap"><div class="csr-stats">' + ''.join(f'<div><b>{a}</b><span>{b}</span></div>' for a, b in rows) + '</div></div>'
+
+def build_purpose():
+    path = '/about-us/our-purpose/'
+    t = {i['text'][:30]: i['text'] for s_ in sections(path) for i in s_['items'] if i['k'] == 'text'}
+    g = lambda pre: next(v for k, v in t.items() if v.startswith(pre))
+    about = {s_['title']: s_ for s_ in sections('/about-us/')}
+    line = next(i['text'] for i in about['Our Purpose']['items'] if i['k'] == 'sub')
+    up = LIVE + '/wp-content/uploads/2021/08/'
+    chair = next((i['src'] for i in items('/about-us/leadership/') if i['k'] == 'card' and i['title'] == 'Senior leadership'), '')
+    journey = ''.join(f'<li><span class="j-year">{y}</span><h3>{esc(tt)}</h3><p>{esc(d)}</p></li>' for y, tt, d in JOURNEY)
+    plus = '<span class="plus">+</span>'
+    cards = [('/about-us/our-culture/', up + 'OP3small.jpg', 'Our culture', g('Everything the ADF family')),
+             ('/about-us/leadership/', chair, 'Leadership', g('Our board and top management')),
+             ('/csr-initiatives/', up + 'OP5small.jpg', 'CSR initiatives', g('We go beyond product'))]
+    more = ''.join(f'<a class="pcard" href="{u}"><span class="pcard-ph">{img(sr, "")}</span><span class="pcard-b"><h3>{esc(tt)}</h3><p>{esc(d)}</p><span class="cause-more">{esc(tt)}</span></span></a>' for u, sr, tt, d in cards)
+    body = f'''
+<section class="csr-hero"><div class="wrap csr-hero-in">
+<div><h1>Our purpose</h1><p class="cul-q">{facts(line)}</p><p class="cul-love">{facts(g('Our wide range of ethnic'))}</p>
+<div class="actions"><a class="btn on-dark" href="#story">Our story</a><a class="btn ghost light" href="/our-brands/">Our brands</a></div></div>
+<div class="cul-ph">{img(up + 'OP2small.jpg', 'ADF Foods', lazy=False)}</div></div>
+{hero_stats([('1930s', 'began in Kala Ghoda, Mumbai'), ('55' + plus, 'countries served'), ('180' + plus, 'distributors'), ('2', 'manufacturing sites in India')])}</section>
+
+<section class="section tight mist" id="story"><div class="wrap story"><div><h2>Our story</h2><p>{facts(g('We started small'))}</p></div>
+<ol class="journey vert">{journey}</ol></div></section>
+
+<section class="section tight"><div class="wrap"><div class="cul-head"><h2>The people behind the food</h2><p>How we work, who leads us and how we give back.</p></div>
+<div class="pcards">{more}</div></div></section>
+
+<section class="section deep"><div class="wrap cul-end">
+<div class="cul-coc"><h2>Code of conduct</h2><p>{esc(g("ADF’s reputation"))}.</p><a href="/investors/policies/">Read our company policies</a></div>
+<div class="cul-cta"><h2>Work with ADF</h2><p>Distribution, export and private label partnerships, or a career with us.</p>
+<div class="actions"><a class="btn on-dark" href="/contact-us/?type=trade" data-enquire data-type="trade">Partner with us</a><a class="btn ghost light" href="/careers/">Careers</a></div></div>
+</div></section>'''
+    layout(path, 'Our purpose', body, line[:150], [('About us', '/about-us/'), ('Our purpose', None)])
+
+def build_cfs():
+    path = '/our-brands/consumer-focused-solutions/'
+    it = [i for s_ in sections(path) for i in s_['items']]
+    tx = [i['text'] for i in it if i['k'] == 'text']
+    im = {i['src'].split('/')[-1]: i['src'] for i in it if i.get('src')}
+    rows = [('Continuous product innovation', 'CFS2small.jpg', tx[0]), ('New allied categories', 'CFS3small.jpg', tx[1]),
+            ('Growing geographies', 'CFS4small.jpg', tx[2]), ('Varied brand roster', 'CFS5small.jpg', tx[3])]
+    cards = ''.join(f'<article class="cmv"><span class="cmv-ph">{img(im.get(f, ""), "")}</span><div><h3>{esc(tt)}</h3><p class="cfs-p">{facts(d)}</p></div></article>' for tt, f, d in rows)
+    body = f'''
+<section class="csr-hero cfs-hero"><div class="wrap csr-hero-in">
+<div><h1>Consumer focused solutions</h1><p class="cul-q">New products, new categories, new markets and a brand for every budget.</p>
+<div class="actions"><a class="btn on-dark" href="#how">How we do it</a><a class="btn ghost light" href="/our-brands/">Explore our brands</a></div></div>
+<div class="cul-ph">{img(im.get('CFS4small.jpg', ''), 'ADF products', lazy=False)}</div></div></section>
+<section class="section tight" id="how"><div class="wrap"><div class="cul-head"><h2>Four ways we serve consumers</h2></div>
+<div class="cul-mv cfs-grid">{cards}</div></div></section>
+{trade_band()}'''
+    layout(path, 'Consumer focused solutions', body, rows[0][2][:150], [('Our brands', '/our-brands/'), ('Consumer focused solutions', None)])
+
 def build_awareness():
     path = '/investor/investor-awareness/'
     secs = sections(path)
     tabs = DOCS.get(path, [])
-    body = page_head('Investor awareness', 'Campaigns and special windows for shareholders, with the related notices.')
-    for s in secs:
-        if not s['title']: continue
-        txt = ''.join(f'<p>{linkify(i["text"])}</p>' for i in s['items'] if i['k'] == 'text')
-        rows = [r for tb in tabs if tb['section'] == s['title'] for r in tb['rows']]
-        lis = ''.join(f'<li><span class="badge">PDF</span><span class="t">{esc(r["label"])}</span><a class="dl" href="{esc(r["links"][0])}" target="_blank" rel="noopener">Download</a></li>' for r in rows if r['links'])
-        imgs = ''.join(img(i['src'], s['title']) for i in s['items'] if i['k'] == 'img')
-        body += f'<section class="section tight"><div class="wrap"><h2>{esc(s["title"])}</h2><div class="prose">{txt}</div>{f"<div class=gallery-row>{imgs}</div>" if imgs else ""}{f"<ul class=doc-list style=margin-top:16px>{lis}</ul>" if lis else ""}</div></section>'
+    blocks = []
+    for s_ in secs:
+        title = s_['title'] or next((i['title'] for i in s_['items'] if i['k'] == 'card'), 'Notice')
+        paras = [i['text'] for i in s_['items'] if i['k'] == 'text']
+        if not paras: continue
+        rows = [r for tb in tabs if tb['section'] == s_['title'] for r in tb['rows'] if r['links']]
+        blocks.append((title, paras, rows))
+    out = ''
+    for n, (title, paras, rows) in enumerate(blocks):
+        first = paras[0] if len(paras[0]) <= 170 else paras[0][:170].rsplit(' ', 1)[0] + '\u2026'
+        lis = ''.join(f'<li><span class="badge">PDF</span><span class="t">{esc(r["label"])}</span><a class="dl" href="{esc(r["links"][0])}" target="_blank" rel="noopener">Download</a></li>' for r in rows)
+        out += (f'<details class="notice"{" open" if n == 0 else ""}><summary><span class="nt-tag">{"Current" if n == 0 else "Notice"}</span><h2>{esc(title)}</h2><p>{esc(first)}</p></summary>'
+                f'<div class="notice-b">{"".join(f"<p>{linkify(x)}</p>" for x in paras)}{f"<ul class=doc-list>{lis}</ul>" if lis else ""}</div></details>')
+    body = page_head('Investor awareness', 'Campaigns and special windows for shareholders. Open a notice to read it in full.')
+    body += f'''<section class="section tight" style="padding-top:0"><div class="wrap aw-grid"><div class="notices">{out}</div>
+<aside class="aw-side"><h3>Need help?</h3><p>For KYC updates, unclaimed dividends or share transfers, contact our registrar or the company.</p>
+<p><b>MUFG Intime India Private Limited</b><br>Registrar and share transfer agent</p>
+<p><b>ADF Foods Limited</b><br><a href="mailto:secretarial@adf-foods.com">secretarial@adf-foods.com</a></p>
+<a class="btn small" href="/investors/corporate/#investor-related-forms">Investor forms</a></aside></div></section>'''
     layout(path, 'Investor awareness', body, 'Investor awareness campaigns', [('Investors', '/investors/'), ('Investor awareness', None)])
 
 CSR_CAUSES = [
@@ -1150,7 +1248,7 @@ def build_faq():
         m = re.match(r'(.+?\?)\s*(.*)', x['text'])
         if m: qs += f'<details class="acc"><summary>{esc(m.group(1))}</summary><div class="acc-body"><p>{linkify(m.group(2))}</p></div></details>'
     ld = {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [{'@type': 'Question', 'name': m.group(1), 'acceptedAnswer': {'@type': 'Answer', 'text': m.group(2)}} for x in it if x['k'] == 'text' for m in [re.match(r'(.+?\?)\s*(.*)', x['text'])] if m]}
-    body = page_head('FAQs for ADF Foods Ltd') + f'<section class="section tight"><div class="wrap" style="max-width:860px"><h2>Investors and the company</h2>{qs}<p class="note" style="margin-top:24px">Can\'t find your answer? <a href="/contact-us/?type=investor">Contact us</a>.</p></div></section><script type="application/ld+json">{json.dumps(ld)}</script>'
+    body = page_head('FAQs for ADF Foods Ltd') + f'<section class="section tight"><div class="wrap"><div style="max-width:820px"><h2>Investors and the company</h2>{qs}<p class="note" style="margin-top:24px">Can\'t find your answer? <a href="/contact-us/?type=investor">Contact us</a>.</p></div></div></section><script type="application/ld+json">{json.dumps(ld)}</script>'
     layout('/faq/', 'FAQ', body, 'Frequently asked questions about ADF Foods', [('FAQ', None)])
 
 def build_legal():
