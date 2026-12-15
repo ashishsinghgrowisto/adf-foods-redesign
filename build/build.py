@@ -428,7 +428,7 @@ JOURNEY = [  # each line is from ADF's own website or annual reports
 
 def enquiry_form(prefix, ftype):
     types = [('trade', 'Trade / distributor / export'), ('consumer', 'Consumer feedback or product question'),
-             ('investor', 'Investor or shareholder query'), ('careers', 'Careers'), ('media', 'Media')]
+             ('investor', 'Investor or shareholder query'), ('careers', 'Careers'), ('media', 'Media'), ('csr', 'CSR and community partnerships')]
     p = prefix
     return f'''<form class="form" data-demo data-form-type="{ftype}" data-success="{p}-ok" novalidate>
 {field(p + '-type', 'What is your enquiry about?', options=types, required=True, full=True)}
@@ -936,20 +936,64 @@ def build_awareness():
         body += f'<section class="section tight"><div class="wrap"><h2>{esc(s["title"])}</h2><div class="prose">{txt}</div>{f"<div class=gallery-row>{imgs}</div>" if imgs else ""}{f"<ul class=doc-list style=margin-top:16px>{lis}</ul>" if lis else ""}</div></section>'
     layout(path, 'Investor awareness', body, 'Investor awareness campaigns', [('Investors', '/investors/'), ('Investor awareness', None)])
 
+CSR_CAUSES = [
+    # (title, image file, key fact, text prefixes in the live page's order)
+    ('Covid relief', 'CSR-Initiatives-Covid-.jpg', 'Food and hygiene kits for children in Pune and Ahmednagar', ['Financial help to our workers', 'We partnered with a NGO called Uddhar', 'Further, we gave donation']),
+    ('Clean India mission', 'CSR-Initiatives-Clean-India-mission.jpg', '100+ toilets with running water in Manjipura village', ['ADF is proud to be part of the Swachch', 'We have constructed over 100 toilets']),
+    ('Education support', 'CSR-Initiatives-Education-support-program.jpg', 'Partnerships with education not-for-profits', ['Supporting tomorrow', 'Millions of children']),
+    ('Women empowerment', 'CSR-Initiatives-Women-empowerment.jpg', 'A girls\u2019 hostel in Kharghar, Mumbai, run by Premdan', ['Giving women a safe space']),
+    ('Animal welfare', 'CSR-Initiatives-Animal-Welfare.jpg', 'With In Defence of Animals (IDA) since 2016', ['ADF has been involved with the organisation IDA']),
+    ('Support to the disabled', 'CSR-Initiatives-Support-to-the-disabled.jpg', 'Residential care with Cheshire Homes Mumbai', ['Residential care for the physically', 'We work with Cheshire Homes']),
+    ('Medical aid', 'CSR-Initiatives-Medical-Aid-1.jpg', '\u20b920 lakh+ donated for treatment since 2015', ['Financial assistance to those in need', 'Since 2015, we have donated']),
+    ('Environmental protection', 'envoirmentprotection.jpg', 'Cauvery Calling, with Isha Outreach', ['The company has continued its partnership']),
+]
+
 def build_csr():
     path = '/csr-initiatives/'
-    secs = sections(path)
-    plans = [r for tb in DOCS.get(path, []) for r in tb['rows']]
-    lede = ''
-    if secs and not secs[0]['title']:
-        tx = [i for i in secs[0]['items'] if i['k'] in ('text', 'sub')]
-        lede = tx[0]['text'] if tx else ''
-    body = page_head('CSR initiatives', lede)
-    content = [s for s in secs if s['title'] and 'Action Plan' not in s['title']]
-    body += ''.join(render_section(s, alt=(n % 2 == 1)) for n, s in enumerate(content))
-    lis = ''.join(f'<li><span class="badge">PDF</span><span class="t">{esc(r["label"])}</span><a class="dl" href="{esc(r["links"][0])}" target="_blank" rel="noopener">Download</a></li>' for r in plans if r['links'])
-    body += f'<section class="section mist"><div class="wrap"><h2>CSR annual action plans</h2><ul class="doc-list">{lis}</ul><p class="note" style="margin-top:16px">The CSR policy is in <a href="/investors/policies/">Policies</a>.</p></div></section>'
-    layout(path, 'CSR initiatives', body, lede[:150], [('About us', '/about-us/'), ('CSR initiatives', None)])
+    pinv = inv[path]
+    texts = [b['text'] for b in pinv['blocks'] if b['type'] in ('Text', 'H5') and not b['text'].startswith('[DUPLICATE')]
+    find = lambda pre: next(t for t in texts if t.startswith(pre))
+    quote = find('One of our values is business with heart')
+    intro = find('Our business philosophy')
+    srcs = {i['src'].split('/')[-1]: i['src'] for s_ in sections(path) for i in s_['items'] if i.get('src')}
+    plans = [r for tb in DOCS.get(path, []) for r in tb['rows'] if r['links']]
+    cards, dialogs = '', ''
+    for n, (t, f, fact, pres) in enumerate(CSR_CAUSES):
+        paras = [find(p_) for p_ in pres]
+        src = srcs.get(f, '')
+        did = f'cause-{n}'
+        lead = paras[0] if len(paras[0]) < 90 and len(paras) > 1 else ''
+        body_p = paras[1:] if lead else paras
+        cards += (f'<article class="cause"><button class="cause-btn" data-bio="{did}" aria-label="Read about {esc(t)}">'
+                  f'<span class="cause-ph">{img(src, t)}</span><span class="cause-b"><h3>{esc(t)}</h3><b>{esc(fact)}</b>'
+                  f'<span class="cause-more">Read the story</span></span></button></article>')
+        dialogs += (f'<dialog class="bio cause-d" id="{did}" aria-labelledby="{did}-t"><button class="btn small ghost close">Close</button>'
+                    f'<div class="cause-dh">{img(src, t)}<div><h2 id="{did}-t">{esc(t)}</h2>{"<p class=lede>" + esc(lead) + "</p>" if lead else ""}</div></div>'
+                    + ''.join(f'<p>{esc(x)}</p>' for x in body_p) + '</dialog>')
+    hero_img = srcs.get('CSR-Initiatives-Clean-India-mission.jpg', '')
+    fy = lambda lab: (re.search(r'FY ?(\d{4}-\d{2})', lab) or [None, lab])[1]
+    tiles = ''.join(f'<a class="ap{" ap-new" if n == 0 else ""}" href="{esc(r["links"][0])}" target="_blank" rel="noopener"><small>{"Latest plan" if n == 0 else "Action plan"}</small><b>FY {esc(fy(r["label"]))}</b><span>PDF, opens in a new tab</span></a>' for n, r in enumerate(plans))
+    stats = ''.join(f'<div><b>{a}</b><span>{b}</span></div>' for a, b in (
+        (str(len(CSR_CAUSES)), 'causes we support'), ('100<span class="plus">+</span>', 'toilets built near our Nadiad plant'),
+        ('\u20b920 lakh<span class="plus">+</span>', 'in medical aid since 2015'), (str(len(plans)), 'annual action plans published')))
+    body = f'''
+<section class="csr-hero"><div class="wrap csr-hero-in">
+<div><h1>CSR initiatives</h1><p class="cul-q">{esc(quote)}</p><p class="cul-love">{esc(intro)}</p>
+<div class="actions"><a class="btn on-dark" href="#causes">See our causes</a><a class="btn ghost light" href="#plans">Annual action plans</a></div></div>
+<div class="cul-ph">{img(hero_img, 'Clean India mission work in Manjipura village', lazy=False)}</div>
+</div><div class="wrap"><div class="csr-stats">{stats}</div></div></section>
+
+<section class="section tight" id="causes"><div class="wrap">
+<div class="cul-head"><h2>Where we give back</h2><p>Eight causes, from the villages around our Nadiad plant to hospitals, schools and shelters in Mumbai. Select a cause to read what we do.</p></div>
+<div class="causes">{cards}</div></div></section>{dialogs}
+
+<section class="section tight mist" id="plans"><div class="wrap">
+<div class="cul-head"><h2>CSR annual action plans</h2><p>One plan for each financial year. Our CSR policy is with our <a href="/investors/policies/">company policies</a>.</p></div>
+<div class="aps">{tiles}</div></div></section>
+
+<section class="section deep"><div class="wrap cta-band"><div><h2>Partner with us on a cause</h2><p style="margin:0">NGOs and community organisations can write to us about CSR partnerships.</p></div>
+<div class="actions"><a class="btn on-dark" href="/contact-us/?type=csr" data-enquire data-type="csr">Contact our CSR team</a><a class="btn ghost light" href="/about-us/our-culture/">Our values</a></div></div></section>'''
+    layout(path, 'CSR initiatives', body, quote[:150], [('About us', '/about-us/'), ('CSR initiatives', None)])
 
 def build_articles():
     arts = ['/so-much-more-with-samosas/', '/pickles-beyond-the-bottle/', '/the-must-have-masala-pastes-of-indian-cooking/', '/marinades/']
