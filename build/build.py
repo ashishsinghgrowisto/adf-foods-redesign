@@ -312,8 +312,10 @@ def layout(path, title, body, desc='', crumbs=None, band=None):
 SEARCH = []
 
 # ---------- reusable renderers ----------
+MISSING_ON_LIVE = ('2021/08/pp-400x401.png',)  # 404 on adf-foods.com itself
+
 def img(src, alt='', cls='', lazy=True, w=None, h=None):
-    if not src: return ''
+    if not src or src.endswith(MISSING_ON_LIVE): return ''
     a = ' loading="lazy" decoding="async"' if lazy else ''
     return f'<img src="{esc(src)}" alt="{esc(alt)}"{a}{" class=" + chr(34) + cls + chr(34) if cls else ""}>'
 
