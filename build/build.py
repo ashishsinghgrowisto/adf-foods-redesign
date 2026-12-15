@@ -299,7 +299,7 @@ def layout(path, title, body, desc='', crumbs=None, band=None):
 </div></header>
 {cr}<main id="main">{body}</main>{bd}{FOOT}
 <div class="search-pop" role="dialog" aria-label="Search"><div class="search-box"><label class="sr" for="q">Search</label><input id="q" type="search" placeholder="Search brands, products, reports" autocomplete="off"><ul></ul></div></div>
-{enquiry_dialog()}<a class="fab" href="/contact-us/" data-enquire>Enquire</a>
+{enquiry_dialog()}{"" if band else '<a class="fab" href="/contact-us/" data-enquire>Enquire</a>'}
 <script src="/assets/site.js" defer></script></body></html>'''
     if path.endswith('.html'):
         target = os.path.join(OUT, path.strip('/'))

@@ -1052,3 +1052,4 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
 }
 .shelf-grid .product .ph img,.plp-packs img{mix-blend-mode:multiply}
 .plp-packs img{background:#fff}
+@media (max-width:760px){.plp-visual{max-width:280px;padding-bottom:38px}}
