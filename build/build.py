@@ -622,29 +622,29 @@ def build_about():
     build_generic('/our-brands/consumer-focused-solutions/', 'Consumer focused solutions', crumbs=[('Our brands', '/our-brands/'), ('Consumer focused solutions', None)], extra=trade_band())
 
 def build_leadership():
-    it = items('/about-us/leadership/')
-    secs = sections('/about-us/leadership/')
+    path = '/about-us/leadership/'
+    it = items(path)
+    secs = sections(path)
     intro = next((i['text'] for i in it if i['k'] == 'sub'), '')
-    chair = next((s for s in secs if s['title'] and 'Chairman' in s['title']), None)
-    chair_text = ''.join(f'<p>{facts(i["text"])}</p>' for i in chair['items'] if i['k'] == 'text') if chair else ''
-    chair_sig = next((i['text'] for i in chair['items'] if i['k'] == 'sub'), '') if chair else ''
-    board = [i for i in it if i['k'] == 'card' and i['title'].upper() == i['title'] and i['title'] not in ('SENIOR LEADERSHIP',)]
-    chair_img = next((i['src'] for i in it if i['k'] == 'card' and i['title'] == 'Senior leadership'), board[0]['src'] if board else '')
-    roles = {}
-    for n, x in enumerate(it):
-        if x['k'] == 'card' and n + 1 < len(it) and it[n + 1]['k'] == 'text': roles[x['title']] = it[n + 1]['text']
     biomap = {b[0].split(',')[0].replace(' ', '').upper()[:8]: b for b in bios}
-    people, dialogs = '', ''
+    key = lambda t: t.split(',')[0].replace(' ', '').upper()[:8]
+    board = [i for i in it if i['k'] == 'card' and key(i['title']) in biomap]
+    chair_photo = next((i['src'] for i in it if i['k'] == 'card' and i['title'] == 'Senior leadership'), board[0]['src'])
+    fn = lambda t: re.sub(r'\bIas\b', 'IAS', t.title()).replace('M.Mehta', 'M. Mehta')
+    dialogs, cards = '', ''
     for n, b in enumerate(board):
-        key = b['title'].split(',')[0].replace(' ', '').upper()[:8]
-        bio = biomap.get(key)
+        bio = biomap[key(b['title'])]
         did = f'bio-{n}'
-        people += f'<button class="person" data-bio="{did}" aria-haspopup="dialog"><div class="ph">{img(b["src"], b["title"].title())}</div><h3>{esc(b["title"].title())}</h3><span>{esc(roles.get(b["title"], ""))}</span><br><span class="bio-link">Read profile</span></button>'
-        if bio:
-            dirs = ''.join(f'<li>{esc(d)}</li>' for d in bio[3].split('; '))
-            dialogs += f'<dialog class="bio" id="{did}" aria-labelledby="{did}-t"><button class="btn small ghost close">Close</button><h2 id="{did}-t">{esc(bio[0].title())}</h2><p class="lede">{esc(bio[1])}</p><p>{facts(bio[2])}</p><h4>Other directorships</h4><ul>{dirs}</ul></dialog>'
-    # senior management: sections after "Senior management"
-    mg, on = '', False
+        dirs = ''.join(f'<li>{esc(d)}</li>' for d in bio[3].split('; '))
+        dialogs += (f'<dialog class="bio" id="{did}" aria-labelledby="{did}-t"><button class="btn small ghost close">Close</button>'
+                    f'<div class="bio-head">{img(b["src"], fn(b["title"]))}<div><h2 id="{did}-t">{esc(fn(b["title"]))}</h2><p class="lede">{esc(bio[1])}</p></div></div>'
+                    f'<p>{facts(bio[2])}</p><h4>Other directorships</h4><ul class="dirs">{dirs}</ul></dialog>')
+        if n == 0: continue
+        cards += (f'<button class="dir" data-bio="{did}" aria-haspopup="dialog"><span class="dir-ph">{img(b["src"], fn(b["title"]))}</span>'
+                  f'<b>{esc(fn(b["title"]))}</b><small>{esc(bio[1])}</small><span class="dir-l">View profile</span></button>')
+    chair = bios[0]
+    chair_bio = chair[2]
+    mg, n_people, on = '', 0, False
     for s in secs:
         if s['title'] == 'Senior management': on = True; continue
         if not on or not s['title']: continue
@@ -652,12 +652,27 @@ def build_leadership():
         for i in s['items']:
             if i['k'] == 'sub': cur = [i['text'], '']; pairs.append(cur)
             elif i['k'] == 'text' and cur: cur[1] = i['text']
-        mg += f'<section><h3>{esc(s["title"])}</h3><dl>{"".join(f"<dt>{esc(a.title())}</dt><dd>{esc(b)}</dd>" for a, b in pairs)}</dl></section>'
-    body = page_head('Leadership', intro)
-    body += f'''<section class="section"><div class="wrap split"><div><h2>Chairman’s message</h2><div class="prose">{chair_text}</div><p><strong>{esc(chair_sig)}</strong></p></div><div class="media">{img(chair_img, 'Bimal R. Thakkar')}</div></div></section>
-<section class="section mist"><div class="wrap"><h2>Board of directors</h2><div class="people">{people}</div>{dialogs}<p class="note" style="margin-top:24px">Committee composition and director appointment letters are in <a href="/investors/corporate/#composition-of-committees">Corporate governance &amp; filings</a>.</p></div></section>
-<section class="section"><div class="wrap"><h2>Senior management</h2><div class="mgmt">{mg}</div></div></section>'''
-    layout('/about-us/leadership/', 'Leadership', body, intro[:150], [('About us', '/about-us/'), ('Leadership', None)])
+        n_people += len(pairs)
+        mg += f'<section class="fn"><h3>{esc(s["title"].replace("Accounts", "accounts").replace("US Operations", "US operations"))}</h3><ul>{"".join(f"<li><b>{esc(a.title())}</b><span>{esc(r)}</span></li>" for a, r in pairs)}</ul></section>'
+    body = f'''
+<section class="lead-hero"><div class="wrap lh-in"><div><h1>Leadership</h1><p class="lede">{facts(intro)}</p></div>
+<nav class="lh-nav" aria-label="On this page"><a href="#chairman"><b>Chairman</b><span>Bimal R. Thakkar</span></a><a href="#board"><b>{len(board)}</b><span>directors on the board</span></a>
+<a href="#management"><b>{n_people}</b><span>senior managers</span></a><a href="#governance"><b>Governance</b><span>committees and policies</span></a></nav></div></section>
+
+<section class="section tight" id="chairman"><div class="wrap chair"><button class="chair-ph" data-bio="bio-0" aria-label="Read the chairman's profile">{img(chair_photo, 'Bimal R. Thakkar')}</button>
+<div class="chair-txt"><p class="note">Chairman, Managing Director &amp; CEO</p><h2>Bimal R. Thakkar</h2><p class="chair-bio">{facts(chair_bio)}</p>
+<div class="actions"><button class="btn small" data-bio="bio-0">Full profile and directorships</button></div></div></div></section>
+
+<section class="section tight mist" id="board"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Board of directors</h2><a href="/investors/corporate/#composition-of-committees">Board committees</a></div>
+<div class="dirs-row">{cards}</div>{dialogs}</div></section>
+
+<section class="section tight" id="management"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Senior management</h2><a href="/careers/">Careers at ADF</a></div><div class="fns">{mg}</div></div></section>
+
+<section class="section tight mist" id="governance"><div class="wrap gov"><h2>Governance</h2><div class="gov-links">
+<a href="/investors/corporate/#composition-of-committees">Composition of committees</a><a href="/investors/corporate/">Appointment letters and governance reports</a>
+<a href="/investors/policies/">Company policies</a><a href="/about-us/our-culture/">Code of conduct</a></div></div></section>'''
+    layout(path, 'Leadership', body, intro[:150], [('About us', '/about-us/'), ('Leadership', None)])
+
 
 def build_brands_hub():
     secs = sections('/our-brands/')
