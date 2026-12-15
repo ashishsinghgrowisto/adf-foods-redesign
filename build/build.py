@@ -550,7 +550,7 @@ def build_about_page():
     for n, i in enumerate(vitems):
         if i['k'] == 'card' and i['title'].isupper() and n + 1 < len(vitems) and vitems[n + 1]['k'] == 'text':
             values.append((i['title'].capitalize(), vitems[n + 1]['text'], i['src']))
-    mission_img = next((i['src'] for i in vitems if i['k'] == 'card' and i['title'] == 'Our Mission'), up_img := LIVE + '/wp-content/uploads/2021/08/OP3small.jpg')
+    culture_img = next((i['src'] for i in vitems if i['k'] == 'card' and i['title'] == 'Our Vision'), LIVE + '/wp-content/uploads/2021/08/OP3small.jpg')
     qa = next(i['text'] for s in sections('/our-brands/') if s['title'] == 'Quality assurance' for i in s['items'] if i['k'] == 'text')
     lit = items('/about-us/leadership/')
     bio_keys = [b_[0].split(',')[0].replace(' ', '').upper()[:8] for b_ in bios]
@@ -603,8 +603,9 @@ def build_about_page():
 <section class="section mist" id="leadership"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Our leadership</h2><a href="/about-us/leadership/">Board and senior management</a></div>
 <p class="lede">Our board and top management are industry stalwarts with decades of experience.</p><div class="faces">{faces}</div></div></section>
 
-<section class="section"><div class="wrap two-up about-more"><a class="more-card" href="/about-us/our-culture/"><span class="more-ph">{img(mission_img, '')}</span><h3>Life at ADF</h3><p>Our culture, values and code of conduct, and what it is like to work with us.</p><span class="more-l">Our culture</span></a>
-<a class="more-card" href="/csr-initiatives/"><span class="more-ph">{img(up + '2021/08/OP5small.jpg', '')}</span><h3>Feeding tomorrow</h3><p>Our CSR work in education, health, hunger relief, women empowerment and the environment.</p><span class="more-l">CSR initiatives</span></a></div></section>
+<section class="section tight"><div class="wrap about-more">
+<a class="feat-card" href="/about-us/our-culture/">{img(culture_img, 'Hands kneading dough')}<div class="fc-body"><h3>Life at ADF</h3><p>Our culture, values and code of conduct, and what it is like to work with us.</p><span class="fc-link">Our culture</span></div></a>
+<a class="feat-card" href="/csr-initiatives/">{img(up + '2021/08/OP5small.jpg', 'Volunteers planting saplings')}<div class="fc-body"><h3>Feeding tomorrow</h3><p>Our CSR work in education, health, hunger relief, women empowerment and the environment.</p><span class="fc-link">CSR initiatives</span></div></a></div></section>
 
 <section class="section mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Our brand family</h2><a href="/our-brands/">See all brands</a></div><div class="logos">{logos}</div></div></section>
 
