@@ -171,7 +171,7 @@ p{margin:0 0 var(--s2);max-width:68ch}
 /* Hero (home) */
 .hero a:not(.btn){color:#fff}
 .hero{position:relative;background:var(--curry) var(--lattice);color:#fff;overflow:hidden}
-.hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:var(--s4);align-items:end;padding:var(--s5) 0 0}
+.hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:var(--s4);align-items:end;padding:var(--s5) var(--gutter) 0}
 .hero h1{color:#fff;font-size:clamp(48px,7.4vw,104px);line-height:.98;margin-bottom:var(--s3)}
 .hero .lede{color:#e9e1d3;border-top:1px solid rgba(197,161,90,.55);padding-top:20px;max-width:46ch}
 .hero-photo{align-self:stretch;display:flex;align-items:flex-end}
@@ -476,7 +476,7 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
   .section.tight{padding:28px 0}
   h2{font-size:30px}
   .section h2::after,.page-head h1::after{margin-top:12px;width:40px}
-  .hero-grid{padding-top:32px;gap:20px}
+  .hero-grid{padding:32px var(--gutter) 0;gap:20px}
   .hero h1{font-size:46px;margin-bottom:16px}
   .hero-copy{padding-bottom:0}
   .hero-photo{padding:12px 12px 0 0}
@@ -536,3 +536,4 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
 .offer-ph.packs{display:flex;align-items:flex-end;justify-content:center;gap:4%;padding:14px 10px 10px;background:var(--mist) radial-gradient(circle at 50% 75%,#fff 0,rgba(255,255,255,0) 65%)}
 .offer-ph.packs img{width:31%;height:88%;object-fit:contain;filter:drop-shadow(0 6px 8px rgba(15,42,36,.18))}
 .offer-ph.packs img:nth-child(2){height:100%}
+.stat b .plus{display:inline!important}
