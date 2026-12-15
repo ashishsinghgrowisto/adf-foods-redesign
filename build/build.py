@@ -859,12 +859,34 @@ def build_plp(cp):
             if not h or base in seen: continue
             seen.add(base)
             rel += f'<a class="card" href="{h}"><div class="ph">{img(r["src"], page_title(base))}</div><h3>{esc(page_title(base))}</h3></a>'
-    lede = intro[0] if intro else ''
-    more = ''.join(f'<p>{facts(x)}</p>' for x in intro[1:])
-    body = page_head(t, lede)
-    if more: body += f'<div class="wrap prose">{more}</div>'
+    tidy = lambda x: re.sub(r'\u2019\s+(?=[A-Z])', '. ', x).strip()
+    lede = tidy(intro[0]) if intro else ''
+    more = ''.join(f'<p>{facts(tidy(x))}</p>' for x in intro[1:])
+    # hero visual: the range photo from its hub (or the brand page), with real pack shots in front
+    hero_src = next((src for src, h in LINKS.get(parent, {}).get('imgLinks', []) + LINKS.get(f'/our-brands/{b}/', {}).get('imgLinks', []) if local(h).split('#')[0] == cp), '')
+    if not hero_src: hero_src = (LINKS.get(cp, {}).get('bgs') or [''])[0] or BRAND_HOME_IMG.get(f'/our-brands/{b}/', '')
+    packs = ''.join(img(p_['img'], p_['name']) for p_ in [x for x in prods if x['img']][:3])
+    logo = BRAND_LOGO.get(f'/our-brands/{b}/', '')
+    stats = [(str(len(prods)), 'product' + ('s' if len(prods) != 1 else ''))]
+    if len(groups) > 1: stats.append((str(len(groups)), 'varieties'))
+    stats += [(esc(BRANDS[b]), 'brand'), ('55<span class="plus">+</span>', 'countries ADF exports to')]
+    brand_secs = sections(f'/our-brands/{b}/')
+    brand_line = next((i['text'] for s_ in brand_secs for i in s_['items'] if i['k'] == 'text'), '')
+    brand_line = re.split(r'(?<=[.!])\s+', brand_line)[0] if brand_line else ''
+    body = f'''<section class="csr-hero plp-hero"><div class="wrap plp-hero-in">
+<div class="plp-copy">{f'<a class="plp-logo" href="/our-brands/{b}/" aria-label="{esc(BRANDS[b])}">{img(logo, BRANDS[b], lazy=False)}</a>' if logo else ''}
+<h1>{esc(t)}</h1>{f'<p class="cul-love">{facts(lede)}</p>' if lede else ''}{f'<div class="plp-more">{more}</div>' if more else ''}
+<div class="actions">{amazon_btn(b)}<a class="btn ghost light" href="/contact-us/?type=trade&product={esc(BRANDS[b] + ' ' + t)}" data-enquire data-type="trade">Trade enquiry</a></div></div>
+<div class="plp-visual">{f'<div class="plp-ph">{img(hero_src, t, lazy=False)}</div>' if hero_src else ''}{f'<div class="plp-packs">{packs}</div>' if packs else ''}</div>
+</div>{hero_stats(stats)}</section>'''
     clamp = len(prods) > 12
-    body += f'<section class="section tight"><div class="wrap">{toolbar}<div class="products{" clamped" if clamp else ""}" id="grid">{grid}</div>{f'<div class="show-all"><button class="btn ghost" data-show-all="#grid">Show all {len(prods)} products</button></div>' if clamp else ''}</div></section>'
+    body += f'''<section class="section tight" id="range"><div class="wrap"><div class="cul-head"><h2>The {esc(t.lower())} range</h2><p>Select a product for pack details and where to buy it.</p></div>
+{toolbar}<div class="products shelf-grid{" clamped" if clamp else ""}" id="grid">{grid}</div>{f'<div class="show-all"><button class="btn ghost" data-show-all="#grid">Show all {len(prods)} products</button></div>' if clamp else ''}</div></section>'''
+    body += f'''<section class="section deep"><div class="wrap cul-end">
+<div class="plp-brand">{f'<span class="plp-brand-logo">{img(logo, BRANDS[b])}</span>' if logo else ''}<h2>From the {esc(BRANDS[b])} family</h2><p>{esc(brand_line)}</p><a href="/our-brands/{b}/">Discover {esc(BRANDS[b])}</a></div>
+<div class="cul-cta"><h2>Stock {esc(BRANDS[b])} {esc(t.lower())}</h2><p>Distributors, retailers and importers: ask us about pack sizes, export markets and private label.</p>
+<div class="actions"><a class="btn on-dark" href="/contact-us/?type=trade&product={esc(BRANDS[b] + ' ' + t)}" data-enquire data-type="trade">Send a trade enquiry</a><a class="btn ghost light" href="/catalogue/">Download catalogues</a></div></div>
+</div></section>'''
     if rel: body += f'<section class="section tight mist"><div class="wrap"><div class="cul-head"><h2>More {esc(BRANDS[b])} ranges</h2></div><div class="grid g4 cat-tiles">{rel}</div></div></section>'
     crumbs = [('Our brands', '/our-brands/'), (BRANDS[b], f'/our-brands/{b}/')]
     parent = '/'.join(cp.strip('/').split('/')[:-1])
