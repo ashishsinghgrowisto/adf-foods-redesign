@@ -1126,22 +1126,66 @@ def build_articles():
         imgs = [i['src'] for i in it if i['k'] in ('img', 'card')]
         hero = next((s for s, h in LINKS['/']['imgLinks'] if h.endswith(a)), imgs[0] if imgs else '')
         meta[a] = (t, hero, next((i['text'] for i in it if i['k'] == 'text'), ''))
+    import unicodedata
+    norm = lambda x: re.sub(r'[^a-z ]', ' ', unicodedata.normalize('NFKD', x).encode('ascii', 'ignore').decode().lower())
+    sing = lambda x: ' '.join(w.rstrip('s') for w in norm(x).split())
+    core = lambda n: sing(re.sub(r'\(.*?\)|\d+\s*(g|gms?|kg|ml|pcs?)\b.*', '', n, flags=re.I))
     for a in arts:
         it = items(a)
         t, hero, first = meta[a]
-        words = sum(len(i['text'].split()) for i in it if i['k'] == 'text')
-        parts = ''
+        for i in it:  # the live page cuts this sentence off; ADF sells the paste as Mild and Hot (confirm with ADF)
+            if i['k'] == 'text' and i['text'].endswith('available in mild and'): i['text'] += ' hot versions.'
+        texts = [i for i in it if i['k'] == 'text']
+        words = sum(len(i['text'].split()) for i in texts)
+        # tips: paragraphs that open with a short lead ("Bake them." / "Dip:")
+        def lead(x):
+            m = re.match(r'^(.{3,70}?)([:.…])\s+(.+)$', x, re.S)
+            if m and len(m.group(1).split()) <= 8 and len(m.group(3)) > 40:
+                return m.group(1).rstrip('…') + ('…' if m.group(2) == '…' else ''), m.group(3)
+            return None
+        body_parts, toc, n_tip, pending_imgs = '', '', 0, []
+        stand = texts[0]['text'] if texts and not lead(texts[0]['text']) else ''
+        def flush_imgs():
+            nonlocal body_parts, pending_imgs
+            if pending_imgs:
+                body_parts += f'<figure class="art-fig{" two" if len(pending_imgs) > 1 else ""}">' + ''.join(img(x, t) for x in pending_imgs) + '</figure>'
+                pending_imgs = []
         for i in it:
-            if i['k'] == 'text': parts += f'<p>{facts(i["text"])}</p>'
-            elif i['k'] == 'sub': parts += f'<h3>{esc(i["text"])}</h3>'
-            elif i['k'] == 'img' and i['src'] != hero: parts += img(i['src'], i['alt'] or t)
-            elif i['k'] == 'card' and a == '/marinades/' and i['src'] != hero:
-                parts += f'<h3>{esc(i["title"])}</h3>{img(i["src"], i["title"])}'
-        rel = ''.join(f'<a class="card flat" href="{u}"><div class="ph">{img(m[1], m[0])}</div><h3>{esc(m[0])}</h3></a>' for u, m in meta.items() if u != a)[:9999]
-        prod_link = '<p class="note">Products mentioned: <a href="/our-brands/camel/marinades-2/">Camel marinades</a></p>' if a == '/marinades/' else ''
-        body = f'''<article class="wrap article"><h1>{esc(t)}</h1><p class="read">ADF Kitchen · {max(1, round(words / 200))} min read</p>{img(hero, t, 'hero-img', lazy=False)}{parts}{prod_link}
-<div class="actions"><a class="btn ghost" href="/our-brands/">Explore our brands</a></div></article>
-<section class="section mist"><div class="wrap"><h2>More from the ADF Kitchen</h2><div class="grid g3">{rel}</div></div></section>'''
+            if i['k'] == 'text':
+                if i['text'] == stand: continue
+                lt = lead(i['text'])
+                if lt:
+                    flush_imgs()
+                    n_tip += 1
+                    toc += f'<li><a href="#tip-{n_tip}">{esc(lt[0])}</a></li>'
+                    body_parts += f'<section class="tip" id="tip-{n_tip}"><span class="tip-n" aria-hidden="true">{n_tip:02d}</span><div><h2>{esc(lt[0])}</h2><p>{facts(lt[1])}</p></div></section>'
+                else:
+                    flush_imgs()
+                    body_parts += f'<p>{facts(i["text"])}</p>'
+            elif i['k'] == 'img' and i['src'] != hero:
+                pending_imgs.append(i['src'])
+        flush_imgs()
+        txt = sing(' '.join(i.get('text', '') + ' ' + (i.get('title') or '') for i in it))
+        seen, hits = set(), []
+        for p_ in PRODUCTS:
+            c = core(p_['name'])
+            if len(c.split()) >= 2 and c in txt and p_['img'] and p_['url'] not in seen:
+                seen.add(p_['url']); hits.append((txt.index(c), p_))
+        prods = [p_ for _, p_ in sorted(hits, key=lambda x: x[0])][:4]
+        shop = f'''<section class="section tight mist" id="cook"><div class="wrap"><div class="cul-head"><h2>Cook it with ADF</h2><p>Products from this article.</p></div>
+<div class="products shelf-grid">{"".join(product_card(p_) for p_ in prods)}</div></div></section>''' if prods else ''
+        aside = f'''<aside class="art-aside">{f'<nav aria-label="In this article"><p class="art-k">In this article</p><ol>{toc}</ol></nav>' if toc else ''}
+<div class="art-cta"><p class="art-k">From the ADF Kitchen</p><p>Tips, trends and hacks for the way we cook and eat today.</p><a href="/adf-kitchen/">All articles</a>{'<a href="#cook">Products in this article</a>' if prods else ''}</div></aside>'''
+        rel = ''.join(f'<a class="rcard" href="{u}"><span class="rcard-ph">{img(m[1], m[0])}</span><span class="rcard-b"><h3>{esc(m[0])}</h3><p>{esc(m[2][:110])}…</p><span class="cause-more">Read the article</span></span></a>' for u, m in meta.items() if u != a)
+        mins = max(1, round(words / 200))
+        body = f'''<section class="csr-hero art-hero"><div class="wrap csr-hero-in">
+<div><p class="art-meta"><a href="/adf-kitchen/">ADF Kitchen</a><span>{mins} min read</span>{f"<span>{n_tip} ideas</span>" if n_tip else ""}</p><h1>{esc(t)}</h1>{f'<p class="cul-love">{facts(stand)}</p>' if stand else ''}</div>
+<div class="cul-ph">{img(hero, t, lazy=False)}</div></div></section>
+<div class="wrap art-grid"><article class="art-body">{body_parts}</article>{aside}</div>
+{shop}
+<section class="section tight"><div class="wrap"><div class="cul-head"><h2>More from the ADF Kitchen</h2></div><div class="rcards">{rel}</div></div></section>
+<section class="section deep"><div class="wrap cta-band"><h2>Get new recipes and articles by email</h2>
+<form class="newsletter" style="min-width:min(420px,100%)" data-demo data-form-type="newsletter" data-success="a-ok" novalidate><label class="sr" for="ae">Email</label><input id="ae" type="email" placeholder="Your email" required><button class="btn on-dark">Sign up</button></form><p id="a-ok" class="success" tabindex="-1">Thanks. You\'re on the list.</p></div></section>'''
         ld = json.dumps({'@context': 'https://schema.org', '@type': 'Article', 'headline': t, 'image': hero, 'publisher': {'@type': 'Organization', 'name': 'ADF Foods'}})
         body += f'<script type="application/ld+json">{ld}</script>'
         layout(a, t, body, first[:150], [('ADF Kitchen', '/adf-kitchen/'), (t, None)])

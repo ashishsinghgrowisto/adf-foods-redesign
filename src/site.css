@@ -1053,3 +1053,63 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
 .shelf-grid .product .ph img,.plp-packs img{mix-blend-mode:multiply}
 .plp-packs img{background:#fff}
 @media (max-width:760px){.plp-visual{max-width:280px;padding-bottom:38px}}
+
+/* ---------- ADF Kitchen articles ---------- */
+.art-hero{padding:40px 0 44px}
+.art-hero h1{color:#fff;margin-bottom:14px;font-size:clamp(38px,4.6vw,62px);line-height:1.05}
+.art-hero h1::after{background:var(--gold-hi)}
+.art-hero .cul-love{font-size:17px;line-height:1.6;max-width:56ch;color:#ece5d8}
+.art-meta{display:flex;flex-wrap:wrap;gap:0;margin:0 0 14px;font-size:13.5px;color:var(--gold-hi)}
+.art-meta>*+*::before{content:"";display:inline-block;width:4px;height:4px;background:var(--turmeric);transform:rotate(45deg);margin:0 10px 2px}
+.art-meta a{color:var(--gold-hi)}
+.art-grid{display:grid;grid-template-columns:minmax(0,720px) 280px;gap:var(--s5);justify-content:space-between;padding-top:var(--s4);padding-bottom:var(--s4)}
+.art-body>p{font-size:18px;line-height:1.75;margin:0 0 18px;max-width:66ch}
+.tip{display:grid;grid-template-columns:64px 1fr;gap:18px;padding:22px 0;border-top:1px solid var(--line);scroll-margin-top:110px}
+.tip:first-child{border-top:0;padding-top:0}
+.tip-n{font:500 34px/1 var(--display);color:var(--turmeric)}
+.tip h2{font-size:26px;margin:0 0 8px;line-height:1.2}
+.tip h2::after{display:none}
+.tip p{font-size:17px;line-height:1.7;margin:0;max-width:62ch}
+.art-fig{margin:10px 0 26px}
+.art-fig img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;-webkit-mask:var(--archm);mask:var(--archm)}
+.art-fig.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.art-fig.two img{aspect-ratio:4/3.3}
+.art-aside{position:sticky;top:110px;align-self:start;display:flex;flex-direction:column;gap:18px}
+.art-aside nav,.art-cta{border-top:2px solid var(--turmeric);background:var(--mist);padding:18px 20px}
+.art-k{font:500 19px/1.2 var(--display);color:var(--curry);margin:0 0 10px}
+.art-aside ol{margin:0;padding:0;list-style:none;counter-reset:t}
+.art-aside li{counter-increment:t;border-top:1px solid var(--line)}
+.art-aside li:first-child{border-top:0}
+.art-aside li a{display:flex;gap:10px;padding:8px 0;font-size:14.5px;color:var(--ink);text-decoration:none}
+.art-aside li a::before{content:counter(t,decimal-leading-zero);color:var(--turmeric);font-weight:600;font-size:12.5px;padding-top:2px}
+.art-aside li a:hover{color:var(--leaf)}
+.art-cta p{font-size:14px;margin:0 0 10px;color:var(--muted)}
+.art-cta a{display:block;font-size:14.5px;margin-top:6px}
+.art-hero + .art-grid .art-body > .tip:first-child{padding-top:0}
+.rcards .rcard-b h3{font-size:21px;margin:0}
+.rcards .rcard-b p{margin:0;font-size:14px;line-height:1.5;color:var(--muted)}
+@media (max-width:1000px){.art-grid{grid-template-columns:1fr}.art-aside{position:static;order:-1}.art-cta{display:none}}
+@media (max-width:760px){
+  .art-hero{padding:22px 0 26px}
+  .art-hero .csr-hero-in{grid-template-columns:1fr 110px}
+  .art-hero h1{font-size:32px}
+  .art-hero .cul-love{font-size:15px;-webkit-line-clamp:5}
+  .art-hero .cul-love,.art-hero .art-meta{grid-column:1 / -1}
+  .art-grid{padding-top:20px;padding-bottom:20px;gap:18px}
+  .art-aside nav{padding:14px 16px}
+  .art-aside li a{padding:6px 0;font-size:14px}
+  .tip{grid-template-columns:40px 1fr;gap:10px;padding:16px 0}
+  .tip-n{font-size:24px}
+  .tip h2{font-size:21px}
+  .tip p,.art-body>p{font-size:16px;line-height:1.65}
+  .art-fig.two{gap:8px}
+}
+.art-grid>*{min-width:0}
+#cook .products{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:760px){#cook .products{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){
+  .art-hero .csr-hero-in{grid-template-columns:1fr}
+  .art-hero .cul-ph{max-width:none;justify-self:stretch;order:2}
+  .art-hero .cul-ph::after{display:none}
+  .art-hero .cul-ph img{aspect-ratio:16/9}
+}
