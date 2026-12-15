@@ -1,0 +1,851 @@
+#!/usr/bin/env python3
+"""Generate the ADF Foods redesign (static site) from the content captured off adf-foods.com.
+
+Inputs (data/): adf-content-inventory.json (every block of every page), adf-docs-and-links.json
+(investor/CSR document tables with file links, image->link maps), leadership_bios.json.
+Output: public/ (deployed as-is by Vercel). Run: python3 build/build.py
+"""
+import html, json, os, re, shutil, sys
+from collections import OrderedDict
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA, SRC, OUT = (os.path.join(ROOT, d) for d in ('data', 'src', 'public'))
+LIVE = 'https://adf-foods.com'
+LOGO = LIVE + '/wp-content/uploads/2021/09/ADF-Logo-80px.png'
+
+inv = {p['path']: p for p in json.load(open(os.path.join(DATA, 'adf-content-inventory.json'), encoding='utf-8'))}
+dl = json.load(open(os.path.join(DATA, 'adf-docs-and-links.json'), encoding='utf-8'))
+bios = json.load(open(os.path.join(DATA, 'leadership_bios.json'), encoding='utf-8'))
+DOCS = {k.split('::', 1)[1]: v for k, v in dl.items() if k.startswith('adfDocs::')}
+LINKS = {k.split('::', 1)[1]: v for k, v in dl.items() if k.startswith('adfLinks::')}
+
+def esc(s): return html.escape(s or '', quote=True)
+
+FIX = {'/corporate/': '/investors/corporate/', '/corporate-presentation/': '/investors/corporate-presentation/',
+       '/financial-information/': '/investors/financial-information/', '/?page_id=695': '/investors/corporate/'}
+def local(url):
+    if not url: return ''
+    if url.startswith(LIVE):
+        p = url[len(LIVE):] or '/'
+        if '/wp-content/' in p: return url
+        base, _, frag = p.partition('#')
+        base = FIX.get(base, base)
+        if base in ('/our-brands/pj-organics/', '/our-brands/nates/'): return ''
+        return base + ('#' + frag if frag else '')
+    return url
+
+TBC = re.compile(r'(\b(?:8|eight) brands\b|\b400\+? products\b|\b400\+|\b600\+)', re.I)
+def facts(text):
+    """Escape, use the verified country count, and mark unverified figures for ADF to confirm."""
+    t = re.sub(r'\b60 countries\b', '55+ countries', text)
+    t = esc(t)
+    return TBC.sub(lambda m: '<mark class="tbc" title="Figure to be confirmed by ADF">' + m.group(1) + '</mark>', t)
+
+ICON = re.compile(r'(download-1\.png|right-arrow-in-a-circle-svgrepo-com\.png|learnmore\.png)$')
+PLACEHOLDER = re.compile(r'(ABC Company|Food Restaurant Owner|^ARTICLE \d|Raksha Bandhan is here|Hear what customers are saying)', re.I)
+YEAR = re.compile(r'^\d{4}\s*-\s*\d{2,4}$')
+def alnum(s): return bool(re.search(r'[A-Za-z0-9]', s or ''))
+
+def page_title(path):
+    p = inv.get(path)
+    t = (p or {}).get('title', '') if p else ''
+    return re.split(r'\s+[-|–]\s+', t)[0].strip() or path.strip('/').split('/')[-1].replace('-', ' ').title()
+
+# ---------- block parsing ----------
+def items(path, keep_testimonials=False):
+    """Flatten a page's blocks into typed items, dropping markup duplicates, icons and placeholders."""
+    bl = [b for b in inv[path]['blocks'] if not b.get('dup')]
+    out, i, prev = [], 0, None
+    in_testimonials = False
+    while i < len(bl):
+        b = bl[i]; t = b['type']; x = (b['text'] or '').strip(); i += 1
+        if not x: continue
+        if t in ('H1', 'H2', 'H3'):
+            in_testimonials = bool(PLACEHOLDER.search(x))
+        if in_testimonials or PLACEHOLDER.search(x): continue
+        if t == 'Image':
+            src = b.get('src') or ''
+            if ICON.search(src): continue
+            alt = x.split(' | ')[0] if ' | ' in x else ''
+            if i < len(bl) and bl[i]['type'] in ('H1', 'H2', 'H3', 'H4') and not bl[i].get('dup') and len(bl[i]['text']) < 90 \
+                    and not re.search(r'related|product categories', bl[i]['text'], re.I) and not PLACEHOLDER.search(bl[i]['text']):
+                name = bl[i]['text'].strip(); i += 1
+                if i < len(bl) and bl[i]['type'] == 'Text' and bl[i]['text'].strip() == name: i += 1
+                out.append({'k': 'card', 'src': src, 'title': name, 'alt': alt}); prev = name; continue
+            out.append({'k': 'img', 'src': src, 'alt': alt}); continue
+        if t in ('H1', 'H2', 'H3'):
+            out.append({'k': 'h', 'text': x}); prev = x; continue
+        if t in ('H4', 'H5', 'H6'):
+            if YEAR.match(x): continue
+            out.append({'k': 'sub', 'text': x}); prev = x; continue
+        if t in ('Text', 'List item'):
+            if not alnum(x) or x == prev: continue
+            out.append({'k': 'text', 'text': x}); prev = x; continue
+        if t == 'Button/link':
+            label, _, href = x.rpartition(' -> ')
+            out.append({'k': 'cta', 'text': label.strip() or x, 'href': href.strip()}); continue
+        if t == 'File link':
+            label, _, href = x.rpartition(' -> ')
+            out.append({'k': 'file', 'text': label.strip(), 'href': href.strip()}); continue
+        if t == 'Video/embed':
+            m = re.search(r'embed/([\w-]+)', x)
+            if m: out.append({'k': 'video', 'id': m.group(1)})
+            continue
+        if t == 'Form':
+            out.append({'k': 'form', 'fields': x.replace('Fields: ', '')}); continue
+    return out
+
+def sections(path):
+    secs = [{'title': None, 'items': []}]
+    for it in items(path):
+        if it['k'] == 'h':
+            if secs[-1]['title'] == it['text']: continue
+            secs.append({'title': it['text'], 'items': []})
+        else:
+            secs[-1]['items'].append(it)
+    return [s for s in secs if s['title'] or s['items']]
+
+# ---------- site structure ----------
+BRANDS = OrderedDict([
+    ('ashoka', 'Ashoka'), ('aeroplane', 'Aeroplane'), ('camel', 'Camel'),
+    ('soul', 'Soul'), ('truly-indian', 'Truly Indian'), ('khansaama', 'Khansaama')])
+BRAND_LOGO, BRAND_HOME_IMG = {}, {}
+for src, href in LINKS.get('/our-brands/', {}).get('imgLinks', []):
+    BRAND_LOGO[local(href)] = src
+for src, href in LINKS.get('/', {}).get('imgLinks', []):
+    BRAND_HOME_IMG[href.replace(LIVE, '')] = src
+IMG2HREF = {}
+for pth, v in LINKS.items():
+    for src, href in v.get('imgLinks', []):
+        IMG2HREF.setdefault(src.split('/')[-1], local(href))
+
+def brand_of(path):
+    parts = path.strip('/').split('/')
+    return parts[1] if len(parts) > 1 and parts[0] == 'our-brands' else None
+
+PLP = sorted(p for p in inv if p.startswith('/our-brands/') and len(p.strip('/').split('/')) >= 3
+             and p not in ('/our-brands/soul/soul-india/', '/our-brands/soul/soul-uk/',
+                           '/our-brands/ashoka/shelf-table-products/', '/our-brands/ashoka/frozen-products/',
+                           '/our-brands/consumer-focused-solutions/'))
+HUBS = ['/our-brands/ashoka/shelf-table-products/', '/our-brands/ashoka/frozen-products/']
+
+def cats_of(brand_path):
+    return [p for p in PLP if p.startswith(brand_path)]
+
+AMAZON = {}  # brand -> official storefront URL, supplied by ADF (see Sheet: Where to buy)
+
+# ---------- products ----------
+def slugify(s): return re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
+PRODUCTS, by_cat = [], {}
+seen_slugs = set()
+for cat in PLP:
+    secs = sections(cat)
+    b = brand_of(cat)
+    group = None
+    for s in secs:
+        if s['title'] and re.search(r'related', s['title'], re.I): continue
+        if s['title'] and s['title'] != page_title(cat): group = s['title']
+        for it in s['items']:
+            name = None
+            if it['k'] == 'card': name, src = it['title'], it['src']
+            elif it['k'] == 'sub' and len(it['text']) < 80: name, src = it['text'], ''
+            if not name: continue
+            slug = slugify(BRANDS.get(b, b) + ' ' + name)
+            base, n = slug, 2
+            while slug in seen_slugs: slug = f'{base}-{n}'; n += 1
+            seen_slugs.add(slug)
+            pr = {'name': name, 'img': src, 'brand': b, 'brand_name': BRANDS.get(b, b), 'cat': cat,
+                  'cat_name': page_title(cat), 'group': group if group and group.lower() != page_title(cat).lower() else '',
+                  'url': f'/products/{slug}/'}
+            PRODUCTS.append(pr); by_cat.setdefault(cat, []).append(pr)
+
+# ---------- layout ----------
+def nav_html():
+    brand_cols = ''
+    for slug, name in BRANDS.items():
+        bp = f'/our-brands/{slug}/'
+        links = ''.join(f'<li><a href="{c}">{esc(page_title(c))}</a></li>' for c in cats_of(bp)[:8])
+        if slug == 'soul':
+            links = '<li><a href="/our-brands/soul/soul-india/">Soul India</a></li><li><a href="/our-brands/soul/soul-uk/">Soul UK</a></li>' + links
+        brand_cols += f'<div><h4><a href="{bp}">{name}</a></h4><ul>{links}</ul></div>'
+    return f'''<ul class="nav" id="nav">
+<li><button data-drop aria-expanded="false">About us</button><div class="drop"><ul>
+<li><a href="/about-us/">Who we are</a></li><li><a href="/about-us/leadership/">Leadership</a></li><li><a href="/about-us/our-culture/">Our culture</a></li><li><a href="/csr-initiatives/">CSR initiatives</a></li></ul></div></li>
+<li><button data-drop aria-expanded="false">Our brands</button><div class="drop mega">{brand_cols}
+<div class="mega-foot"><a href="/our-brands/">All brands</a><a href="/our-brands/consumer-focused-solutions/">Consumer focused solutions</a><a href="/catalogue/">Download catalogues</a></div></div></li>
+<li><button data-drop aria-expanded="false">Investors</button><div class="drop"><ul>
+<li><a href="/investors/">Investor overview</a></li><li><a href="/investors/financial-information/">Financial information</a></li><li><a href="/investors/corporate/">Corporate governance &amp; filings</a></li><li><a href="/investors/corporate-presentation/">Presentations &amp; concalls</a></li><li><a href="/investors/policies/">Policies</a></li><li><a href="/investor/investor-awareness/">Investor awareness</a></li><li><a href="/faq/">Investor FAQ</a></li></ul></div></li>
+<li><a href="/adf-kitchen/">ADF Kitchen</a></li>
+<li><button data-drop aria-expanded="false">Media</button><div class="drop"><ul><li><a href="/media/">Media centre</a></li><li><a href="/in-the-news/">In the news</a></li></ul></div></li>
+<li><a href="/careers/">Careers</a></li>
+<li><a href="/contact-us/">Contact</a></li>
+</ul>'''
+
+FOOT = '''<footer class="site-footer"><div class="wrap">
+<div class="foot-grid">
+<div><a href="/" aria-label="ADF Foods home"><img src="{logo}" alt="ADF Foods" style="height:44px;background:#fff;border-radius:8px;padding:4px"></a>
+<address><p style="margin-top:16px"><strong style="color:#fff">ADF Foods Limited</strong><br>CIN: L15400GJ1990PLC014265</p>
+<p>Regd. Off: 83/86, G.I.D.C Industrial Estate, Nadiad – 387 001, India. Tel.: <a href="tel:+912682551381">+91 268 2551381/82</a></p>
+<p>Corp. Off: Marathon Innova, B2, G01, Ground Floor, G. K. Road, Lower Parel, Mumbai – 400 013, India. Tel.: <a href="tel:+912261415555">+91 22 6141 5555</a>, Email: <a href="mailto:info@adf-foods.com">info@adf-foods.com</a></p></address></div>
+<div><h2>Main links</h2><ul><li><a href="/about-us/">About Us</a></li><li><a href="/our-brands/">Our Brands</a></li><li><a href="/investors/">Our Investors</a></li><li><a href="/adf-kitchen/">ADF Kitchen</a></li><li><a href="/csr-initiatives/">CSR Initiatives</a></li><li><a href="/careers/">Careers</a></li><li><a href="/faq/">FAQ</a></li><li><a href="/contact-us/">Contact Us</a></li></ul></div>
+<div><h2>Our brands</h2><ul><li><a href="/our-brands/ashoka/">Ashoka</a></li><li><a href="/our-brands/aeroplane/">Aeroplane</a></li><li><a href="/our-brands/camel/">Camel</a></li><li><a href="/our-brands/soul/">Soul</a></li><li><a href="/our-brands/truly-indian/">Truly Indian</a></li><li><a href="/our-brands/khansaama/">Khansaama</a></li></ul></div>
+<div><h2>Investors</h2><ul><li><a href="/investors/">Investors</a></li><li><a href="/investors/corporate/">Corporate</a></li><li><a href="/investors/corporate-presentation/">Corporate Presentation</a></li><li><a href="/investors/financial-information/">Financial Information</a></li><li><a href="/investors/policies/">Policies</a></li></ul>
+<h2 style="margin-top:20px">Recipes and news</h2><form class="newsletter" data-demo data-form-type="newsletter" data-success="nl-ok" novalidate><label class="sr" for="nl">Email address</label><input id="nl" type="email" placeholder="Your email" required><button class="btn small on-dark">Sign up</button></form><p id="nl-ok" class="success" tabindex="-1" style="color:var(--ink)">Thanks. You're on the list.</p></div>
+</div>
+<div class="foot-legal"><span>© ADF Foods Limited</span><span><a href="/terms-of-use/">Terms of Use</a> &nbsp; <a href="/privacy-policy/">Privacy Policy</a> &nbsp; <a href="/system-usage-policy/">System Usage Policy</a> &nbsp; <a href="/disclaimer/">Disclaimer</a></span></div>
+</div></footer>'''.replace('{logo}', LOGO)
+
+def layout(path, title, body, desc='', crumbs=None, band=None):
+    cr = ''
+    if crumbs:
+        lis = ''.join(f'<li><a href="{u}">{esc(t)}</a></li>' if u else f'<li aria-current="page">{esc(t)}</li>' for t, u in crumbs)
+        cr = f'<nav class="crumbs wrap" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li>{lis}</ol></nav>'
+    bd = ''
+    if band:
+        bd = f'<div class="band"><div class="wrap"><p>{band[0]}</p><div class="actions">{band[1]}</div></div></div>'
+    doc = f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{esc(title)} | ADF Foods</title><meta name="description" content="{esc(desc or title)}">
+<link rel="canonical" href="{LIVE}{path}"><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gloock&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css"><link rel="icon" href="{LOGO}"></head><body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap bar"><a class="logo" href="/" aria-label="ADF Foods home"><img src="{LOGO}" alt="ADF Foods" width="120" height="46"></a>
+{nav_html()}
+<button class="icon-btn" data-search-open aria-label="Search the site"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+<a class="btn small header-cta" href="/contact-us/?type=trade">Partner with us</a>
+<button class="icon-btn menu-toggle" aria-controls="nav" aria-expanded="false" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+</div></header>
+{cr}<main id="main">{body}</main>{bd}{FOOT}
+<div class="search-pop" role="dialog" aria-label="Search"><div class="search-box"><label class="sr" for="q">Search</label><input id="q" type="search" placeholder="Search brands, products, reports" autocomplete="off"><ul></ul></div></div>
+<script src="/assets/site.js" defer></script></body></html>'''
+    if path.endswith('.html'):
+        target = os.path.join(OUT, path.strip('/'))
+    else:
+        d = os.path.join(OUT, path.strip('/')); os.makedirs(d, exist_ok=True); target = os.path.join(d, 'index.html')
+    with open(target, 'w', encoding='utf-8') as f:
+        f.write(doc)
+    if not path.endswith('.html'): SEARCH.append({'t': title, 'u': path, 'k': desc[:90] if desc else 'Page'})
+
+SEARCH = []
+
+# ---------- reusable renderers ----------
+def img(src, alt='', cls='', lazy=True, w=None, h=None):
+    if not src: return ''
+    a = ' loading="lazy" decoding="async"' if lazy else ''
+    return f'<img src="{esc(src)}" alt="{esc(alt)}"{a}{" class=" + chr(34) + cls + chr(34) if cls else ""}>'
+
+def cta(label, href, cls='btn ghost'):
+    if not href: return ''
+    lab = label.strip().capitalize() if label.isupper() else label
+    return f'<a class="{cls}" href="{esc(local(href))}">{esc(lab)}</a>'
+
+def card(it, cls='card', sub=''):
+    href = IMG2HREF.get(it['src'].split('/')[-1], '')
+    tag = 'a' if href else 'div'
+    ha = f' href="{href}"' if href else ''
+    return f'<{tag} class="{cls}"{ha}><div class="ph">{img(it["src"], it.get("alt") or it["title"])}</div><h3>{esc(it["title"])}</h3>{sub}</{tag}>'
+
+def render_section(s, alt=False, level='h2'):
+    """Generic section: prose + media + card grid + CTAs + files + videos, in content order."""
+    texts = [i for i in s['items'] if i['k'] in ('text', 'sub')]
+    imgs = [i for i in s['items'] if i['k'] == 'img']
+    cards = [i for i in s['items'] if i['k'] == 'card']
+    ctas = [i for i in s['items'] if i['k'] == 'cta']
+    files = [i for i in s['items'] if i['k'] == 'file']
+    vids = [i for i in s['items'] if i['k'] == 'video']
+    title = f'<{level}>{esc(s["title"])}</{level}>' if s['title'] else ''
+    prose = ''.join(f'<p class="lede">{facts(t["text"])}</p>' if t['k'] == 'sub' else f'<p>{facts(t["text"])}</p>' for t in texts)
+    acts = ''.join(cta(c['text'], c['href']) for c in ctas)
+    acts += ''.join(f'<a class="btn ghost" href="{esc(f["href"])}" target="_blank" rel="noopener">{esc(f["text"] if f["text"] != "(no text)" else "Download PDF")}</a>' for f in files)
+    acts = f'<div class="actions">{acts}</div>' if acts else ''
+    inner = ''
+    if imgs and (texts or title) and not cards:
+        main_img = imgs[0]
+        extra = ''.join(img(i['src'], i['alt']) for i in imgs[1:])
+        inner = f'<div class="split{" rev" if alt else ""}"><div>{title}<div class="prose">{prose}</div>{acts}</div><div class="media">{img(main_img["src"], main_img["alt"] or (s["title"] or ""))}</div></div>'
+        if extra: inner += f'<div class="gallery-row">{extra}</div>'
+    else:
+        inner = f'{title}<div class="prose">{prose}</div>'
+        if imgs: inner += f'<div class="gallery-row">{"".join(img(i["src"], i["alt"]) for i in imgs)}</div>'
+        if cards:
+            n = len(cards); g = 'g4' if n >= 4 and n % 3 else ('g3' if n >= 3 else 'g2')
+            small = all(re.search(r'-150x150|\.png$', c['src']) for c in cards)
+            inner += f'<div class="grid {g}" style="margin-top:24px">{"".join(card(c, "card icon" if small else "card") for c in cards)}</div>'
+        inner += acts
+    if vids:
+        inner += f'<div class="grid g3" style="margin-top:24px">{"".join(video(v["id"]) for v in vids)}</div>'
+    return f'<section class="section{" mist" if alt else ""}"><div class="wrap">{inner}</div></section>'
+
+def video(vid, title='ADF Foods video'):
+    return f'<div class="video"><button data-id="{vid}" aria-label="Play: {esc(title)}"><img src="https://i.ytimg.com/vi/{vid}/hqdefault.jpg" alt="" loading="lazy"><span>Play video</span></button></div>'
+
+def page_head(title, lede='', media=None, actions=''):
+    lead = f'<p class="lede">{facts(lede)}</p>' if lede else ''
+    if media:
+        return f'<div class="wrap page-head with-media"><div><h1>{esc(title)}</h1>{lead}{actions}</div><div class="media">{img(media, title, lazy=False)}</div></div>'
+    return f'<div class="wrap page-head"><h1>{esc(title)}</h1>{lead}{actions}</div>'
+
+def trade_band():
+    return f'''<section class="section deep"><div class="wrap cta-band"><h2>Stock ADF brands or partner with us</h2>
+<div class="actions"><a class="btn on-dark" href="/contact-us/?type=trade">Send a trade enquiry</a><a class="btn ghost" style="border-color:#fff;color:#fff" href="/catalogue/">Download catalogues</a></div></div></section>'''
+
+# ---------- pages ----------
+def build_home():
+    it = items('/')
+    bgs = LINKS['/']['bgs']
+    slides = [(it[i]['text'], it[i + 1]['text']) for i in range(len(it) - 1)
+              if it[i]['k'] == 'h' and it[i + 1]['k'] == 'sub'][:4]
+    hero_t, hero_s = slides[0]
+    intro = next(i['text'] for i in it if i['k'] == 'text' and i['text'].startswith('ADF Foods is'))
+    strengths = next(i['text'] for i in it if i['k'] == 'text' and i['text'].startswith('We are proud'))
+    csr_intro = next(i['text'] for i in it if i['k'] == 'text' and i['text'].startswith('Our CSR'))
+    cards = [i for i in it if i['k'] == 'card']
+    brand_cards = cards[:8]
+    csr_cards = [c for c in cards if c['title'] in ('Covid Relief Measures', 'Education', 'Hunger Relief', 'Women Empowerment', 'Health', 'Environment Protection')]
+    kitchen = [c for c in cards if c not in brand_cards and c not in csr_cards]
+    promise = ''.join(f'<article>{img(bgs[n + 1] if n + 1 < len(bgs) else bgs[0], "")}<div><h3>{esc(t)}</h3><p>{facts(s)}</p></div></article>' for n, (t, s) in enumerate(slides[1:4]))
+    shelf = ''
+    for c in brand_cards:
+        href = IMG2HREF.get(c['src'].split('/')[-1], '')
+        name = c['title'].title().replace("'S", "'s").replace('Pj ', 'PJ ')
+        if href:
+            shelf += f'<a class="card" href="{href}"><div class="ph">{img(c["src"], name)}</div><h3>{esc(name)}</h3></a>'
+        else:
+            shelf += f'<div class="card"><div class="ph">{img(c["src"], name)}</div><h3>{esc(name)}</h3><p class="tag">Brand page to be added</p></div>'
+    latest = latest_docs(3)
+    kit = ''.join(card(c, 'card flat') for c in kitchen)
+    body = f'''
+<section class="hero"><div class="wrap hero-grid"><div class="hero-copy"><h1>{esc(hero_t)}</h1><p class="lede">{facts(hero_s)}</p>
+<div class="actions"><a class="btn on-dark" href="/our-brands/">Explore our brands</a><a class="btn ghost" style="border-color:#fff;color:#fff" href="/contact-us/?type=trade">Partner with us</a></div></div>
+<div class="hero-photo">{img(bgs[0], 'ADF Foods manufacturing facility', lazy=False)}</div></div></section>
+<section class="section tight"><div class="wrap promise">{promise}</div></section>
+<section class="section tight"><div class="wrap"><nav class="routes" aria-label="Find what you need">
+<a href="/our-brands/"><strong>Food lovers</strong><span>Browse brands, products and recipes</span></a>
+<a href="/contact-us/?type=trade"><strong>Trade partners</strong><span>Distribution, export and private label enquiries</span></a>
+<a href="/investors/"><strong>Investors</strong><span>Results, filings and presentations</span></a>
+<a href="/careers/"><strong>Careers</strong><span>Join the ADF family</span></a></nav></div></section>
+<section class="section"><div class="wrap split"><div><h2>Your partner in food</h2><p class="lede">{facts(intro)}</p><div class="actions">{cta('Learn more about us', '/about-us/')}</div></div>
+<div class="media">{img(LIVE + '/wp-content/uploads/2021/08/OP2small.jpg', 'ADF Foods kitchen')}</div></div></section>
+<section class="section mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Our brands</h2><a href="/our-brands/">See all brands</a></div><div class="shelf">{shelf}</div></div></section>
+<section class="section deep"><div class="wrap split"><div><h2>Our global strengths</h2><p>{facts(strengths)}</p>
+<div class="stats"><div class="stat"><b>55+</b><span>countries</span></div><div class="stat"><b>180+</b><span>distributors</span></div><div class="stat"><b>1932</b><span>our roots, in Mumbai</span></div></div></div>
+<div class="media wide">{img(LIVE + '/wp-content/uploads/2021/08/map.png', 'Map of countries where ADF products are sold')}</div></div></section>
+<section class="section"><div class="wrap"><h2>Feeding tomorrow: CSR initiatives</h2><p class="lede">{facts(csr_intro)}</p>
+<div class="grid g3" style="margin-top:24px">{''.join(card(c, 'card icon') for c in csr_cards)}</div><div class="actions">{cta('See our CSR initiatives', '/csr-initiatives/')}</div></div></section>
+<section class="section mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>From the ADF Kitchen</h2><a href="/adf-kitchen/">All articles</a></div><div class="grid g4">{kit}</div></div></section>
+<section class="section"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Latest for investors</h2><a href="/investors/">Investor overview</a></div>{latest}</div></section>
+{trade_band()}'''
+    layout('/', 'Indian food manufacturer and global brands', body, 'ADF Foods: Indian ready-to-eat, frozen and pantry foods sold in 55+ countries.')
+
+def latest_docs(n):
+    rows = []
+    for src, sec in (('/investors/financial-information/', 'Financial Results'), ('/investors/corporate-presentation/', 'Investor Presentation'), ('/investors/corporate-presentation/', 'Press Release')):
+        for t in DOCS.get(src, []):
+            if t['section'] == sec and t['rows']:
+                r = t['rows'][0]; rows.append((sec, r['label'], r['links'][0] if r['links'] else '')); break
+    lis = ''.join(f'<li><span class="badge">PDF</span><span class="t">{esc(l)}</span><span class="y">{esc(s)}</span><a class="dl" href="{esc(h)}" target="_blank" rel="noopener">Download</a></li>' for s, l, h in rows[:n])
+    return f'<ul class="doc-list">{lis}</ul>'
+
+def build_generic(path, title=None, lede_first=True, crumbs=None, extra='', head_media=None, band=None):
+    secs = sections(path)
+    t = title or page_title(path)
+    lede = ''
+    if secs and secs[0]['title'] in (None, t) and lede_first:
+        first = secs[0]
+        subs = [i for i in first['items'] if i['k'] in ('sub', 'text')]
+        if subs:
+            lede = subs[0]['text']; first['items'].remove(subs[0])
+        if not first['items']: secs = secs[1:]
+        else: first['title'] = None
+    if secs and secs[0]['title'] == t: secs[0]['title'] = None
+    body = page_head(t, lede, head_media)
+    body += ''.join(render_section(s, alt=(n % 2 == 1)) for n, s in enumerate(secs))
+    body += extra
+    layout(path, t, body, lede[:150] or t, crumbs or [(t, None)], band)
+
+def build_about():
+    build_generic('/about-us/', 'About ADF Foods', crumbs=[('About us', None)], extra=trade_band())
+    build_generic('/about-us/our-purpose/', 'Our purpose', crumbs=[('About us', '/about-us/'), ('Our purpose', None)])
+    build_generic('/about-us/our-culture/', 'Our culture', crumbs=[('About us', '/about-us/'), ('Our culture', None)],
+                  extra='<section class="section deep"><div class="wrap cta-band"><h2>Work with people who love food</h2><div class="actions"><a class="btn on-dark" href="/careers/">See careers at ADF</a></div></div></section>')
+    build_generic('/our-brands/consumer-focused-solutions/', 'Consumer focused solutions', crumbs=[('Our brands', '/our-brands/'), ('Consumer focused solutions', None)], extra=trade_band())
+
+def build_leadership():
+    it = items('/about-us/leadership/')
+    secs = sections('/about-us/leadership/')
+    intro = next((i['text'] for i in it if i['k'] == 'sub'), '')
+    chair = next((s for s in secs if s['title'] and 'Chairman' in s['title']), None)
+    chair_text = ''.join(f'<p>{facts(i["text"])}</p>' for i in chair['items'] if i['k'] == 'text') if chair else ''
+    chair_sig = next((i['text'] for i in chair['items'] if i['k'] == 'sub'), '') if chair else ''
+    board = [i for i in it if i['k'] == 'card' and i['title'].upper() == i['title'] and i['title'] not in ('SENIOR LEADERSHIP',)]
+    chair_img = next((i['src'] for i in it if i['k'] == 'card' and i['title'] == 'Senior leadership'), board[0]['src'] if board else '')
+    roles = {}
+    for n, x in enumerate(it):
+        if x['k'] == 'card' and n + 1 < len(it) and it[n + 1]['k'] == 'text': roles[x['title']] = it[n + 1]['text']
+    biomap = {b[0].split(',')[0].replace(' ', '').upper()[:8]: b for b in bios}
+    people, dialogs = '', ''
+    for n, b in enumerate(board):
+        key = b['title'].split(',')[0].replace(' ', '').upper()[:8]
+        bio = biomap.get(key)
+        did = f'bio-{n}'
+        people += f'<button class="person" data-bio="{did}" aria-haspopup="dialog"><div class="ph">{img(b["src"], b["title"].title())}</div><h3>{esc(b["title"].title())}</h3><span>{esc(roles.get(b["title"], ""))}</span><br><span class="bio-link">Read profile</span></button>'
+        if bio:
+            dirs = ''.join(f'<li>{esc(d)}</li>' for d in bio[3].split('; '))
+            dialogs += f'<dialog class="bio" id="{did}" aria-labelledby="{did}-t"><button class="btn small ghost close">Close</button><h2 id="{did}-t">{esc(bio[0].title())}</h2><p class="lede">{esc(bio[1])}</p><p>{facts(bio[2])}</p><h4>Other directorships</h4><ul>{dirs}</ul></dialog>'
+    # senior management: sections after "Senior management"
+    mg, on = '', False
+    for s in secs:
+        if s['title'] == 'Senior management': on = True; continue
+        if not on or not s['title']: continue
+        pairs, cur = [], None
+        for i in s['items']:
+            if i['k'] == 'sub': cur = [i['text'], '']; pairs.append(cur)
+            elif i['k'] == 'text' and cur: cur[1] = i['text']
+        mg += f'<section><h3>{esc(s["title"])}</h3><dl>{"".join(f"<dt>{esc(a.title())}</dt><dd>{esc(b)}</dd>" for a, b in pairs)}</dl></section>'
+    body = page_head('Leadership', intro)
+    body += f'''<section class="section"><div class="wrap split"><div><h2>Chairman’s message</h2><div class="prose">{chair_text}</div><p><strong>{esc(chair_sig)}</strong></p></div><div class="media">{img(chair_img, 'Bimal R. Thakkar')}</div></div></section>
+<section class="section mist"><div class="wrap"><h2>Board of directors</h2><div class="people">{people}</div>{dialogs}<p class="note" style="margin-top:24px">Committee composition and director appointment letters are in <a href="/investors/corporate/#composition-of-committees">Corporate governance &amp; filings</a>.</p></div></section>
+<section class="section"><div class="wrap"><h2>Senior management</h2><div class="mgmt">{mg}</div></div></section>'''
+    layout('/about-us/leadership/', 'Leadership', body, intro[:150], [('About us', '/about-us/'), ('Leadership', None)])
+
+def build_brands_hub():
+    secs = sections('/our-brands/')
+    it = items('/our-brands/')
+    cards = ''
+    for slug, name in BRANDS.items():
+        bp = f'/our-brands/{slug}/'
+        logo = BRAND_LOGO.get(bp, '')
+        n_cats = len(cats_of(bp))
+        n_prod = sum(len(by_cat.get(c, [])) for c in cats_of(bp))
+        cards += f'<a class="card" href="{bp}"><div class="ph" style="background:#fff;border:1px solid var(--line)">{img(logo, name + " logo")}</div><h3>{name}</h3><p>{n_cats} categories · {n_prod} products</p></a>'
+    rest = [s for s in secs if s['title'] and s['title'] not in ('ADF Brand Family',)]
+    body = page_head('Our brands', next((i['text'] for i in it if i['k'] == 'sub'), ''), LINKS['/our-brands/']['bgs'][0])
+    body += f'<section class="section mist"><div class="wrap"><h2>The ADF brand family</h2><div class="shelf">{cards}</div></div></section>'
+    body += ''.join(render_section(s, alt=(n % 2 == 1)) for n, s in enumerate(rest))
+    body += trade_band()
+    layout('/our-brands/', 'Our brands', body, 'Ashoka, Aeroplane, Camel, Soul, Truly Indian and Khansaama.', [('Our brands', None)])
+
+def amazon_btn(brand, cls='btn amazon'):
+    url = AMAZON.get(brand)
+    if url:
+        return f'<a class="{cls}" href="{url}" target="_blank" rel="noopener" data-where-to-buy data-brand="{brand}">Buy on Amazon</a>'
+    return f'<a class="{cls}" href="#where-to-buy" data-where-to-buy data-brand="{brand}" title="Official Amazon storefront link to be supplied by ADF">Buy on Amazon</a>'
+
+def build_brand(bp):
+    slug = brand_of(bp) if bp.count('/') == 3 else bp.strip('/').split('/')[-1]
+    b = brand_of(bp)
+    name = {'soul-india': 'Soul India', 'soul-uk': 'Soul UK'}.get(bp.strip('/').split('/')[-1], BRANDS.get(b, page_title(bp)))
+    secs = sections(bp)
+    texts = [i for s in secs for i in s['items'] if i['k'] in ('text', 'sub')]
+    imgs = [i for s in secs for i in s['items'] if i['k'] == 'img' and not IMG2HREF.get(i['src'].split('/')[-1])]
+    linked = LINKS.get(bp, {}).get('imgLinks', [])
+    hero = (LINKS.get(bp, {}).get('bgs') or [None])[0] or (imgs[0]['src'] if imgs else None)
+    tiles = ''
+    for src, href in linked:
+        h = local(href)
+        tt = {'/our-brands/soul/soul-india/': 'Soul India', '/our-brands/soul/soul-uk/': 'Soul UK'}.get(h) or page_title(h.split('#')[0])
+        cnt = len(by_cat.get(h.split('#')[0], []))
+        tiles += f'<a class="card" href="{h}"><div class="ph">{img(src, tt)}</div><h3>{esc(tt)}</h3>{f"<p>{cnt} products</p>" if cnt else ""}</a>'
+    lede = texts[0]['text'] if texts else ''
+    story = ''.join(f'<p>{facts(t["text"])}</p>' for t in texts[1:])
+    gallery = ''.join(img(i['src'], name) for i in imgs if i['src'] != hero)
+    featured = [p for c in cats_of(bp) for p in by_cat.get(c, []) if p['img']][:8]
+    feat = ''.join(product_card(p) for p in featured)
+    other_cards = [i for s in secs for i in s['items'] if i['k'] == 'card']
+    if bp == '/our-brands/soul/soul-uk/':
+        feat = ''.join(f'<div class="product"><div class="ph">{img(c["src"], c["title"])}</div><div class="body"><h3>{esc(c["title"])}</h3><span class="meta">Soul UK</span></div></div>' for c in other_cards)
+    body = page_head(name, lede, hero, f'<div class="actions">{amazon_btn(b)}<a class="btn ghost" href="/contact-us/?type=trade&product={esc(name)}">Trade enquiry</a></div>')
+    if story or gallery:
+        body += f'<section class="section"><div class="wrap"><h2>About {esc(name)}</h2><div class="prose">{story}</div>{f"<div class=gallery-row>{gallery}</div>" if gallery else ""}</div></section>'
+    if tiles:
+        body += f'<section class="section mist"><div class="wrap"><h2>{"Our ranges" if "soul" in bp and bp.endswith("/soul/") else "Product categories"}</h2><div class="grid g4">{tiles}</div></div></section>'
+    if feat:
+        body += f'<section class="section"><div class="wrap"><h2>Featured products</h2><div class="products">{feat}</div></div></section>'
+    body += where_to_buy(b, name)
+    crumbs = [('Our brands', '/our-brands/')]
+    if bp.count('/') > 3: crumbs.append((BRANDS[b], f'/our-brands/{b}/'))
+    crumbs.append((name, None))
+    layout(bp, name, body, (lede or name)[:150], crumbs)
+
+def where_to_buy(b, name):
+    return f'''<section class="section mist" id="where-to-buy"><div class="wrap split"><div><h2>Where to buy {esc(name)}</h2>
+<p>Buy {esc(name)} products from ADF's official Amazon storefront, or contact us to stock them in your store.</p>
+<div class="actions">{amazon_btn(b)}<a class="btn ghost" href="/contact-us/?type=trade&product={esc(name)}">Become a stockist</a></div>
+<p class="note">Storefront links open in a new tab.</p></div><div></div></div></section>'''
+
+def product_card(p):
+    meta = ' · '.join(x for x in (p['brand_name'], p['group'] or p['cat_name']) if x)
+    return f'<a class="product" href="{p["url"]}" data-tag="{esc(slugify(p["group"] or "all"))}"><div class="ph">{img(p["img"], p["brand_name"] + " " + p["name"])}</div><div class="body"><h3>{esc(p["name"])}</h3><span class="meta">{esc(meta)}</span><span class="more">View details</span></div></a>'
+
+def build_hub(hp):
+    b = brand_of(hp)
+    secs = sections(hp)
+    t = page_title(hp)
+    lede = next((i['text'] for s in secs for i in s['items'] if i['k'] == 'text'), '')
+    linked = LINKS.get(hp, {}).get('imgLinks', [])
+    groups = OrderedDict()
+    for src, href in linked:
+        h = local(href); base = h.split('#')[0]
+        groups.setdefault(base, []).append((src, h))
+    body = page_head(t, lede)
+    for base, tiles in groups.items():
+        cnt = len(by_cat.get(base, []))
+        cards = ''.join(f'<a class="card" href="{h}"><div class="ph">{img(src, page_title(base))}</div><h3>{esc(tiles_title(src, base))}</h3></a>' for src, h in tiles)
+        body += f'<section class="section tight"><div class="wrap"><div class="subhead"><h2>{esc(page_title(base))}</h2><a href="{base}">See all {cnt} products</a></div><div class="grid g4">{cards}</div></div></section>'
+    body += where_to_buy(b, BRANDS[b])
+    layout(hp, t, body, lede[:150], [('Our brands', '/our-brands/'), (BRANDS[b], f'/our-brands/{b}/'), (t, None)])
+
+def tiles_title(src, base):
+    # name the sub-range tile from the listing page's sub-heading anchors when possible
+    stem = src.split('/')[-1].rsplit('.', 1)[0]
+    for p in by_cat.get(base, []):
+        if p['group'] and slugify(p['group']).replace('-', '')[:6] in stem.replace('-', ''):
+            return p['group']
+    return re.sub(r'\d+$', '', stem).replace('-', ' ').strip().title()
+
+def build_plp(cp):
+    b = brand_of(cp)
+    secs = sections(cp)
+    t = page_title(cp)
+    intro = [i['text'] for s in secs if not (s['title'] and re.search('related', s['title'], re.I)) for i in s['items'] if i['k'] == 'text' and not any(i['text'] == p['name'] for p in by_cat.get(cp, []))]
+    related = [i for s in secs if s['title'] and re.search('related', s['title'], re.I) for i in s['items'] if i['k'] in ('img', 'card')]
+    prods = by_cat.get(cp, [])
+    groups = list(OrderedDict.fromkeys(p['group'] for p in prods if p['group']))
+    chips = ''
+    if len(groups) > 1:
+        chips = '<button class="chip" aria-pressed="true" data-value="all">All</button>' + ''.join(f'<button class="chip" aria-pressed="false" data-value="{slugify(g)}">{esc(g)}</button>' for g in groups)
+    toolbar = f'<div class="toolbar" data-filter-group="#grid">{chips}<span class="count">{len(prods)} products</span></div>'
+    grid = ''.join(product_card(p) for p in prods)
+    rel = ''
+    for r in related:
+        h = IMG2HREF.get(r['src'].split('/')[-1], '')
+        title = page_title(h.split('#')[0]) if h and h.split('#')[0] in inv else r.get('title') or r.get('alt') or 'Related range'
+        rel += f'<a class="card" href="{h}"><div class="ph">{img(r["src"], title)}</div><h3>{esc(title)}</h3></a>' if h else f'<div class="card"><div class="ph">{img(r["src"], title)}</div><h3>{esc(title)}</h3></div>'
+    lede = intro[0] if intro else ''
+    more = ''.join(f'<p>{facts(x)}</p>' for x in intro[1:])
+    body = page_head(t, lede)
+    if more: body += f'<div class="wrap prose">{more}</div>'
+    body += f'<section class="section tight"><div class="wrap">{toolbar}<div class="products" id="grid">{grid}</div></div></section>'
+    if rel: body += f'<section class="section mist"><div class="wrap"><h2>Related products</h2><div class="grid g4">{rel}</div></div></section>'
+    crumbs = [('Our brands', '/our-brands/'), (BRANDS[b], f'/our-brands/{b}/')]
+    parent = '/'.join(cp.strip('/').split('/')[:-1])
+    if '/' + parent + '/' in HUBS + ['/our-brands/soul/soul-india/']:
+        crumbs.append((page_title('/' + parent + '/') if '/' + parent + '/' in HUBS else 'Soul India', '/' + parent + '/'))
+    crumbs.append((t, None))
+    band = (f'Looking to stock {esc(BRANDS[b])} {esc(t.lower())}?', amazon_btn(b, 'btn amazon small') + f'<a class="btn small" href="/contact-us/?type=trade&product={esc(BRANDS[b] + " " + t)}">Trade enquiry</a>')
+    layout(cp, f'{t} – {BRANDS[b]}', body, (lede or t)[:150], crumbs, band)
+    for p in prods: build_pdp(p, prods, lede)
+
+def build_pdp(p, siblings, range_text):
+    others = [s for s in siblings if s is not p][:4]
+    claims = ''.join(f'<span>{esc(x)}</span>' for x in (p['brand_name'], p['cat_name'], p['group']) if x)
+    body = f'''<div class="wrap pdp"><div class="gallery">{img(p["img"], p["brand_name"] + " " + p["name"], lazy=False) if p["img"] else '<p class="note">Product image to be supplied by ADF</p>'}</div>
+<div><a class="brand" href="/our-brands/{p['brand']}/">{esc(p['brand_name'])}</a><h1>{esc(p['name'])}</h1><div class="claims">{claims}</div>
+<p>{facts(range_text)}</p>
+<div class="actions">{amazon_btn(p['brand'])}<a class="btn ghost" href="/contact-us/?type=trade&product={esc(p['brand_name'] + ' ' + p['name'])}">Trade / bulk enquiry</a></div>
+<div style="margin-top:32px"><details class="acc" open><summary>Pack sizes</summary><div class="acc-body"><p class="note">Pack sizes to be supplied by ADF.</p></div></details>
+<details class="acc"><summary>Ingredients and allergens</summary><div class="acc-body"><p class="note">Ingredients and allergen information to be supplied by ADF.</p></div></details>
+<details class="acc"><summary>Nutrition</summary><div class="acc-body"><p class="note">Nutrition information to be supplied by ADF.</p></div></details>
+<details class="acc"><summary>Storage and preparation</summary><div class="acc-body"><p class="note">Storage and preparation instructions to be supplied by ADF.</p></div></details></div></div></div>'''
+    if others:
+        body += f'<section class="section mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>More from {esc(p["cat_name"])}</h2><a href="{p["cat"]}">See the range</a></div><div class="products">{"".join(product_card(o) for o in others)}</div></div></section>'
+    ld = json.dumps({'@context': 'https://schema.org', '@type': 'Product', 'name': p['name'], 'brand': {'@type': 'Brand', 'name': p['brand_name']}, 'image': p['img'], 'category': p['cat_name']})
+    body += f'<script type="application/ld+json">{ld}</script>'
+    layout(p['url'], f'{p["name"]} – {p["brand_name"]}', body, f'{p["brand_name"]} {p["name"]}, {p["cat_name"]}',
+           [('Our brands', '/our-brands/'), (p['brand_name'], f'/our-brands/{p["brand"]}/'), (p['cat_name'], p['cat']), (p['name'], None)])
+
+def build_investors():
+    it = items('/investors/')
+    intro = next(i['text'] for i in it if i['k'] == 'text')
+    tiles = [('Financial information', '/investors/financial-information/', 'Results, annual reports, voting results, subsidiaries and related party transactions', 'financial.jpg'),
+             ('Corporate governance & filings', '/investors/corporate/', 'Shareholding pattern, governance reports, compliance, notices and announcements', 'corporate.jpg'),
+             ('Presentations & concalls', '/investors/corporate-presentation/', 'Investor presentations, press releases, concall transcripts and recordings', 'corporatepresentation.jpg'),
+             ('Policies', '/investors/policies/', 'Company policies and familiarisation programmes', 'policies.jpg')]
+    tl = ''.join(f'<a class="card" href="{u}"><div class="ph" style="aspect-ratio:16/10;border-radius:14px">{img(LIVE + "/wp-content/uploads/2021/09/" + f, t)}</div><h3>{esc(t)}</h3><p>{esc(d)}</p></a>' for t, u, d, f in tiles)
+    secs = sections('/investors/')
+    contacts = ''
+    on = False
+    for s in secs:
+        if s['title'] == 'Get in touch': on = True; continue
+        if on and s['title']:
+            lines = ''.join(f'<p>{linkify(i["text"])}</p>' for i in s['items'] if i['k'] == 'text')
+            ctas = ''.join(f'<a href="{esc(c["href"])}" target="_blank" rel="noopener">View on map</a>' for c in s['items'] if c['k'] == 'cta')
+            contacts += f'<div class="panel"><h3>{esc(s["title"])}</h3>{lines}{ctas}</div>'
+    body = page_head('Investors', intro, LINKS['/investors/']['bgs'][0])
+    body += f'<section class="section mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Latest disclosures</h2><a href="/investors/financial-information/">All financial information</a></div>{latest_docs(3)}</div></section>'
+    body += f'<section class="section"><div class="wrap"><h2>Investor information</h2><div class="grid g4">{tl}</div><p class="note" style="margin-top:24px">Also see <a href="/investor/investor-awareness/">investor awareness campaigns</a> and the <a href="/faq/">investor FAQ</a>. Listed on BSE (519183) and NSE (ADFFOODS).</p></div></section>'
+    body += f'<section class="section mist"><div class="wrap"><h2>Get in touch</h2><div class="contact-cards">{contacts}</div></div></section>'
+    layout('/investors/', 'Investors', body, intro[:150], [('Investors', None)])
+
+def linkify(t):
+    t = esc(t)
+    t = re.sub(r'([\w.+-]+@[\w-]+\.[\w.]+)', r'<a href="mailto:\1">\1</a>', t)
+    t = re.sub(r'(https?://[^\s,]+)', r'<a href="\1" target="_blank" rel="noopener">\1</a>', t)
+    return t
+
+def build_docs(path, title, lede):
+    tables = DOCS.get(path, [])
+    groups = OrderedDict()
+    for tb in tables:
+        groups.setdefault(tb['section'] or title, []).append(tb)
+    nav, out, total = '', '', 0
+    for sec, tbs in groups.items():
+        sid = slugify(sec)
+        fys = list(OrderedDict.fromkeys(tb['group'] for tb in tbs if tb['group']))
+        lis = ''
+        for tb in tbs:
+            for r in tb['rows']:
+                links = r['links'] or ['']
+                for k, l in enumerate(links):
+                    label = r['label'] + (f' (part {k + 1})' if len(links) > 1 else '')
+                    ext = (l.rsplit('.', 1)[-1].upper() if '.' in l.split('/')[-1] else 'LINK')[:4] if l else ''
+                    total += 1
+                    dl_ = f'<a class="dl" href="{esc(l)}" target="_blank" rel="noopener">{"Listen" if ext == "MP3" else "Download"}</a>' if l else '<span class="note">No file</span>'
+                    lis += f'<li data-tag="{esc(slugify(tb["group"] or "all"))}"><span class="badge">{esc(ext or "—")}</span><span class="t">{esc(label)}</span><span class="y">{esc(tb["group"])}</span>{dl_}</li>'
+        chips = ''
+        if len(fys) > 1:
+            chips = f'<div class="fy toolbar" data-filter-group="#list-{sid}"><button class="chip" aria-pressed="true" data-value="all">All years</button>' + ''.join(f'<button class="chip" aria-pressed="false" data-value="{slugify(f)}">{esc(f)}</button>' for f in fys) + '</div>'
+        nav += f'<a href="#{sid}">{esc(sec)}</a>'
+        out += f'<section class="doc-group" id="{sid}"><h2>{esc(sec)}</h2>{chips}<ul class="doc-list" id="list-{sid}">{lis or "<li class=empty>No documents yet.</li>"}</ul></section>'
+    body = page_head(title, lede, actions='<label class="sr" for="ds">Search documents</label><input id="ds" class="doc-search" type="search" placeholder="Search documents, e.g. annual report 2025">')
+    body += f'<section class="section tight"><div class="wrap docs"><nav aria-label="Sections">{nav}</nav><div>{out}</div></div></section>'
+    body += '<section class="section mist"><div class="wrap cta-band"><h2>Shareholder query?</h2><div class="actions"><a class="btn" href="mailto:secretarial@adf-foods.com">Email the compliance officer</a><a class="btn ghost" href="/faq/">Investor FAQ</a></div></div></section>'
+    layout(path, title, body, lede[:150], [('Investors', '/investors/'), (title, None)])
+    for tb in tables:
+        for r in tb['rows']:
+            SEARCH.append({'t': r['label'][:120], 'u': f'{path}#{slugify(tb["section"] or title)}', 'k': f'{title} · {tb["section"]} {tb["group"]}'.strip()})
+    return total
+
+def build_awareness():
+    path = '/investor/investor-awareness/'
+    secs = sections(path)
+    tabs = DOCS.get(path, [])
+    body = page_head('Investor awareness', 'Campaigns and special windows for shareholders, with the related notices.')
+    for s in secs:
+        if not s['title']: continue
+        txt = ''.join(f'<p>{linkify(i["text"])}</p>' for i in s['items'] if i['k'] == 'text')
+        rows = [r for tb in tabs if tb['section'] == s['title'] for r in tb['rows']]
+        lis = ''.join(f'<li><span class="badge">PDF</span><span class="t">{esc(r["label"])}</span><a class="dl" href="{esc(r["links"][0])}" target="_blank" rel="noopener">Download</a></li>' for r in rows if r['links'])
+        imgs = ''.join(img(i['src'], s['title']) for i in s['items'] if i['k'] == 'img')
+        body += f'<section class="section tight"><div class="wrap"><h2>{esc(s["title"])}</h2><div class="prose">{txt}</div>{f"<div class=gallery-row>{imgs}</div>" if imgs else ""}{f"<ul class=doc-list style=margin-top:16px>{lis}</ul>" if lis else ""}</div></section>'
+    layout(path, 'Investor awareness', body, 'Investor awareness campaigns', [('Investors', '/investors/'), ('Investor awareness', None)])
+
+def build_csr():
+    path = '/csr-initiatives/'
+    secs = sections(path)
+    plans = [r for tb in DOCS.get(path, []) for r in tb['rows']]
+    lede = ''
+    if secs and not secs[0]['title']:
+        tx = [i for i in secs[0]['items'] if i['k'] in ('text', 'sub')]
+        lede = tx[0]['text'] if tx else ''
+    body = page_head('CSR initiatives', lede)
+    content = [s for s in secs if s['title'] and 'Action Plan' not in s['title']]
+    body += ''.join(render_section(s, alt=(n % 2 == 1)) for n, s in enumerate(content))
+    lis = ''.join(f'<li><span class="badge">PDF</span><span class="t">{esc(r["label"])}</span><a class="dl" href="{esc(r["links"][0])}" target="_blank" rel="noopener">Download</a></li>' for r in plans if r['links'])
+    body += f'<section class="section mist"><div class="wrap"><h2>CSR annual action plans</h2><ul class="doc-list">{lis}</ul><p class="note" style="margin-top:16px">The CSR policy is in <a href="/investors/policies/">Policies</a>.</p></div></section>'
+    layout(path, 'CSR initiatives', body, lede[:150], [('About us', '/about-us/'), ('CSR initiatives', None)])
+
+def build_articles():
+    arts = ['/so-much-more-with-samosas/', '/pickles-beyond-the-bottle/', '/the-must-have-masala-pastes-of-indian-cooking/', '/marinades/']
+    meta = {}
+    for a in arts:
+        it = items(a)
+        t = page_title(a)
+        imgs = [i['src'] for i in it if i['k'] in ('img', 'card')]
+        hero = next((s for s, h in LINKS['/']['imgLinks'] if h.endswith(a)), imgs[0] if imgs else '')
+        meta[a] = (t, hero, next((i['text'] for i in it if i['k'] == 'text'), ''))
+    for a in arts:
+        it = items(a)
+        t, hero, first = meta[a]
+        words = sum(len(i['text'].split()) for i in it if i['k'] == 'text')
+        parts = ''
+        for i in it:
+            if i['k'] == 'text': parts += f'<p>{facts(i["text"])}</p>'
+            elif i['k'] == 'sub': parts += f'<h3>{esc(i["text"])}</h3>'
+            elif i['k'] == 'img' and i['src'] != hero: parts += img(i['src'], i['alt'] or t)
+            elif i['k'] == 'card' and a == '/marinades/' and i['src'] != hero:
+                parts += f'<h3>{esc(i["title"])}</h3>{img(i["src"], i["title"])}'
+        rel = ''.join(f'<a class="card flat" href="{u}"><div class="ph">{img(m[1], m[0])}</div><h3>{esc(m[0])}</h3></a>' for u, m in meta.items() if u != a)[:9999]
+        prod_link = '<p class="note">Products mentioned: <a href="/our-brands/camel/marinades-2/">Camel marinades</a></p>' if a == '/marinades/' else ''
+        body = f'''<article class="wrap article"><h1>{esc(t)}</h1><p class="read">ADF Kitchen · {max(1, round(words / 200))} min read</p>{img(hero, t, 'hero-img', lazy=False)}{parts}{prod_link}
+<div class="actions"><a class="btn ghost" href="/our-brands/">Explore our brands</a></div></article>
+<section class="section mist"><div class="wrap"><h2>More from the ADF Kitchen</h2><div class="grid g3">{rel}</div></div></section>'''
+        ld = json.dumps({'@context': 'https://schema.org', '@type': 'Article', 'headline': t, 'image': hero, 'publisher': {'@type': 'Organization', 'name': 'ADF Foods'}})
+        body += f'<script type="application/ld+json">{ld}</script>'
+        layout(a, t, body, first[:150], [('ADF Kitchen', '/adf-kitchen/'), (t, None)])
+    return meta
+
+def build_kitchen(meta):
+    cards = ''.join(f'<a class="card flat" href="{u}" data-tag="{"camel" if u == "/marinades/" else "indian-kitchen"}"><div class="ph">{img(m[1], m[0])}</div><h3>{esc(m[0])}</h3><p>{esc(m[2][:140])}…</p></a>' for u, m in meta.items())
+    chips = '<div class="toolbar" data-filter-group="#k"><button class="chip" aria-pressed="true" data-value="all">All</button><button class="chip" aria-pressed="false" data-value="indian-kitchen">Indian kitchen</button><button class="chip" aria-pressed="false" data-value="camel">Camel</button><span class="count">4 articles</span></div>'
+    # Intro wording from a page summary (the live hub page could not be read in full): confirm exact wording with ADF.
+    body = page_head('ADF Kitchen', 'Tips, trends and hacks for the way we cook and eat today.')
+    body += f'<section class="section tight"><div class="wrap">{chips}<div class="grid g3" id="k">{cards}</div></div></section>'
+    body += '<section class="section mist"><div class="wrap cta-band"><h2>Get new recipes and articles by email</h2><form class="newsletter" style="min-width:min(420px,100%)" data-demo data-form-type="newsletter" data-success="k-ok" novalidate><label class="sr" for="ke">Email</label><input id="ke" type="email" placeholder="Your email" required style="border:1px solid var(--line)"><button class="btn">Sign up</button></form><p id="k-ok" class="success" tabindex="-1">Thanks. You\'re on the list.</p></div></section>'
+    layout('/adf-kitchen/', 'ADF Kitchen', body, 'Articles and recipe ideas from ADF Foods.', [('ADF Kitchen', None)])
+    for tp, label, keys in (('/topics/indian-kitchen/', 'Indian kitchen', ['/so-much-more-with-samosas/', '/pickles-beyond-the-bottle/', '/the-must-have-masala-pastes-of-indian-cooking/']),
+                            ('/topics/camel/', 'Camel', ['/marinades/'])):
+        c = ''.join(f'<a class="card flat" href="{u}"><div class="ph">{img(meta[u][1], meta[u][0])}</div><h3>{esc(meta[u][0])}</h3><p>{esc(meta[u][2][:140])}…</p></a>' for u in keys)
+        layout(tp, f'{label} articles', page_head(f'Topic: {label}') + f'<section class="section tight"><div class="wrap"><div class="grid g3">{c}</div></div></section>', f'ADF Kitchen articles about {label}', [('ADF Kitchen', '/adf-kitchen/'), (label, None)])
+
+def news_items():
+    it = items('/media/')
+    news = []
+    for n, x in enumerate(it):
+        if x['k'] == 'card':
+            date = it[n + 1]['text'] if n + 1 < len(it) and it[n + 1]['k'] == 'text' and re.match(r'\d', it[n + 1]['text']) else ''
+            news.append((x['title'], date, x['src']))
+    vids = [x['id'] for x in it if x['k'] == 'video']
+    return news, vids
+
+def build_media():
+    news, vids = news_items()
+    nc = ''.join(f'<div class="card flat"><div class="ph">{img(s, t)}</div><h3>{esc(t)}</h3><p>{esc(d)}</p></div>' for t, d, s in news)
+    vc = ''.join(video(v) for v in vids)
+    body = page_head('Media centre', 'News coverage and videos about ADF Foods.')
+    body += f'<section class="section tight"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Latest news</h2><a href="/in-the-news/">In the news</a></div><div class="grid g3">{nc}</div></div></section>'
+    body += f'<section class="section mist"><div class="wrap"><h2>Our videos</h2><div class="grid g3">{vc}</div></div></section>'
+    body += '<section class="section"><div class="wrap cta-band"><h2>Media enquiries</h2><div class="actions"><a class="btn" href="/contact-us/?type=media">Contact our media team</a><a class="btn ghost" href="/investors/corporate-presentation/#press-release">Press releases</a></div></div></section>'
+    layout('/media/', 'Media centre', body, 'ADF Foods news and videos', [('Media', None)])
+    it = items('/in-the-news/')
+    cards = [x for x in it if x['k'] == 'card']
+    ctas = [x for x in it if x['k'] == 'cta']
+    cc = ''
+    for n, c in enumerate(cards):
+        h = ctas[n]['href'] if n < len(ctas) else ''
+        cc += f'<{"a" if h else "div"} class="card flat"{f" href={chr(34)}{esc(h)}{chr(34)} target=_blank rel=noopener" if h else ""}><div class="ph">{img(c["src"], c["title"])}</div><h3>{esc(c["title"])}</h3></{"a" if h else "div"}>'
+    body = page_head('In the news') + f'<section class="section tight"><div class="wrap"><div class="grid g3">{cc}</div></div></section>'
+    layout('/in-the-news/', 'In the news', body, 'ADF Foods in the news', [('Media', '/media/'), ('In the news', None)])
+    layout('/topics/news/', 'News', page_head('Topic: News') + f'<section class="section tight"><div class="wrap"><div class="grid g3">{cc}</div></div></section>', 'News about ADF Foods', [('Media', '/media/'), ('News', None)])
+
+def field(fid, label, kind='text', required=False, full=False, options=None, hint='', rows=None):
+    req = ' required' if required else ''
+    star = ' *' if required else ''
+    cls = ' class="full"' if full else ''
+    if options:
+        ctl = f'<select id="{fid}" name="{fid}"{req}>' + ''.join(f'<option value="{esc(v)}">{esc(l)}</option>' for v, l in options) + '</select>'
+    elif kind == 'textarea':
+        ctl = f'<textarea id="{fid}" name="{fid}"{req}></textarea>'
+    else:
+        ac = {'email': ' autocomplete="email"', 'tel': ' autocomplete="tel" inputmode="tel"'}.get(kind, '')
+        ctl = f'<input id="{fid}" name="{fid}" type="{kind}"{req}{ac}>'
+    err = '<span class="err">Please fill this in.</span>' if required else ''
+    h = f'<p class="hint">{hint}</p>' if hint else ''
+    return f'<div{cls}><label for="{fid}">{esc(label)}{star}</label>{ctl}{err}{h}</div>'
+
+def consent(fid):
+    return f'<div class="full consent"><input id="{fid}" type="checkbox" required><label for="{fid}" style="font-weight:400">I agree to ADF Foods contacting me about this enquiry, as described in the <a href="/privacy-policy/">privacy policy</a>.</label></div>'
+
+def build_contact():
+    it = items('/contact-us/')
+    lede = next((i['text'] for i in it if i['k'] == 'text'), '')
+    types = [('trade', 'Trade / distributor / export'), ('consumer', 'Consumer feedback or product question'), ('investor', 'Investor or shareholder query'), ('careers', 'Careers'), ('media', 'Media')]
+    form = f'''<form class="form" data-demo data-form-type="contact" data-success="c-ok" novalidate>
+{field('enquiry-type', 'What is your enquiry about?', options=types, required=True, full=True, hint='We route your message to the right team.')}
+{field('name', 'Full name', required=True)}{field('email', 'Email', 'email', True)}
+{field('phone', 'Phone', 'tel')}{field('company', 'Company (for trade enquiries)')}
+{field('country', 'Country', required=True)}{field('city', 'City')}
+{field('message', 'Message', 'textarea', True, True)}{consent('c-consent')}
+<div class="full"><button class="btn">Send enquiry</button></div></form>
+<div id="c-ok" class="success" tabindex="-1"><h3>Enquiry sent</h3><p>Thank you. Our team usually replies within 2 working days. For urgent matters call +91 22 6141 5555.</p></div>'''
+    offices = '''<div class="panel"><h3>Corporate office</h3><p>Marathon Innova, B2, G01, Ground Floor, G. K. Road, Lower Parel, Mumbai – 400 013, India.</p><p>Tel.: <a href="tel:+912261415555">+91 22 6141 5555</a><br>Email: <a href="mailto:info@adf-foods.com">info@adf-foods.com</a></p><p><a href="https://www.google.com/maps/search/Marathon+Innova+B2+-+G01+on+the+Ground+floor,+Opp.+Peninsula+Corporate+Park+G.K.+Road,+Lower+Parel,+Mumbai-400+013/" target="_blank" rel="noopener">View on map</a></p></div>
+<div class="panel"><h3>Registered office &amp; factory</h3><p>83/86, G.I.D.C Industrial Estate, Nadiad – 387 001, India.</p><p>Tel.: <a href="tel:+912682551381">+91 268 2551381/82</a><br>Email: <a href="mailto:nadiadfactory@adf-foods.com">nadiadfactory@adf-foods.com</a></p></div>
+<div class="panel"><h3>ADF Foods (USA) Ltd.</h3><p>San Mateo, CA 94402</p><p>Tel: <a href="tel:+18003765368">800.376.5368</a><br>Email: <a href="mailto:info@natesmeatless.com">info@natesmeatless.com</a> &amp; <a href="mailto:info@pjsorganics.com">info@pjsorganics.com</a></p></div>
+<div class="panel"><h3>Shareholder queries</h3><p>Compliance officer: <a href="mailto:secretarial@adf-foods.com">secretarial@adf-foods.com</a><br>Legal matters &amp; investor complaints: <a href="mailto:co_secretary@adf-foods.com">co_secretary@adf-foods.com</a></p><p><a href="/investors/">Investor contacts and registrar</a></p></div>'''
+    body = page_head('Contact us', lede)
+    body += f'<section class="section tight"><div class="wrap split" style="align-items:start"><div class="panel">{form}</div><div class="contact-cards" style="grid-template-columns:1fr">{offices}</div></div></section>'
+    layout('/contact-us/', 'Contact us', body, lede[:150], [('Contact us', None)])
+
+def build_careers():
+    deps = 'Sales / Marketing / QA / Export / Accounts / HR / Secretarial / Purchase'.split(' / ')
+    form = f'''<form class="form" data-demo data-form-type="careers" data-success="j-ok" novalidate>
+{field('fn', 'First name', required=True)}{field('ln', 'Last name', required=True)}{field('je', 'Email', 'email', True)}{field('jp', 'Phone', 'tel', True)}
+{field('exp', 'Experience')}{field('dep', 'Department', options=[('', 'Choose a department')] + [(d, d) for d in deps])}
+<div class="full"><label for="cv">CV (PDF or Word, up to 5 MB)</label><input id="cv" type="file" accept=".pdf,.doc,.docx"></div>
+{field('com', 'Comments', 'textarea', full=True)}{consent('j-consent')}<div class="full"><button class="btn">Send application</button></div></form>
+<div id="j-ok" class="success" tabindex="-1"><h3>Application sent</h3><p>Thank you for your interest in ADF Foods. Our HR team will contact you if your profile matches an opening.</p></div>'''
+    body = page_head('Careers', 'Join a team that has been feeding the world since 1932. Tell us about yourself and the department you would like to work in.')
+    body += f'<section class="section tight"><div class="wrap split" style="align-items:start"><div><h2>Why ADF</h2><p>Our people are the foundation of our success, from top management to our attendants on the shop floor.</p><p>We are an equal opportunity employer. Read about <a href="/about-us/our-culture/">our culture and values</a>.</p><h3 style="margin-top:32px">Current openings</h3><p class="note">Open roles to be listed by ADF HR. Meanwhile, send your application and we will keep it on file.</p></div><div class="panel">{form}</div></div></section>'
+    layout('/careers/', 'Careers', body, 'Careers at ADF Foods', [('Careers', None)])
+
+CATS = {'ashoka': ('Ashoka', LIVE + '/wp-content/uploads/2025/01/Ashoka-Catalogue_2024.pdf'),
+        'aeroplane': ('Aeroplane', LIVE + '/wp-content/uploads/2025/01/AEROPLANE-CATALOGUE-2025_New.pdf'),
+        'camel': ('Camel', LIVE + '/wp-content/uploads/2025/01/Camel-Catalaouge-2025_Low.pdf')}
+
+def build_catalogues():
+    intro = 'As one of the leading food distribution companies for ethnic foods, we bring the authentic taste of home to food lovers in 55 countries, with 400+ products across 8 brands.'
+    def page(path, brands, title):
+        form = f'''<form class="form" data-demo data-form-type="catalogue" data-success="cat-ok" novalidate>
+{field('cn', 'Name', required=True)}{field('ce', 'Email', 'email', True)}{field('cp', 'Phone number', 'tel', True)}{field('cc', 'Company name', required=True)}{consent('cat-consent')}
+<div class="full"><button class="btn">Get the catalogue</button></div></form>
+<div id="cat-ok" class="success" tabindex="-1"><h3>Your catalogue is ready</h3><p>{''.join(f'<a class="btn" style="margin:6px 6px 0 0" href="{CATS[b][1]}" target="_blank" rel="noopener">Download {CATS[b][0]} catalogue (PDF)</a>' for b in brands)}</p><p class="note">We have also emailed you a copy.</p></div>'''
+        logos = ''.join(f'<div class="card"><div class="ph" style="background:#fff;border:1px solid var(--line);aspect-ratio:1">{img(BRAND_LOGO.get("/our-brands/" + b + "/", ""), CATS[b][0])}</div><h3>{CATS[b][0]} catalogue</h3></div>' for b in brands)
+        body = page_head(title, intro)
+        body += f'<section class="section tight"><div class="wrap split" style="align-items:start"><div><div class="grid g3">{logos}</div></div><div class="panel"><p>Fill in the form to download the catalogue.</p>{form}</div></div></section>'
+        layout(path, title, body, 'Download ADF Foods brand catalogues', [('Our brands', '/our-brands/'), (title, None)])
+    page('/catalogue/', ['ashoka', 'aeroplane', 'camel'], 'Download our catalogues')
+    page('/catalogue-2/', ['ashoka', 'aeroplane', 'camel'], 'Download our catalogues')
+    for b in CATS: page(f'/{b}catalogue/', [b], f'{CATS[b][0]} catalogue')
+    form = f'''<form class="form" data-demo data-form-type="customer-enquiry" data-success="ce-ok" novalidate>
+{field('cen', 'Name', required=True)}{field('cee', 'Email', 'email', True)}{field('cep', 'Phone', 'tel')}{field('cec', 'Company')}{field('cem', 'Message', 'textarea', True, True)}{consent('ce-consent')}
+<div class="full"><button class="btn">Send enquiry</button></div></form><div id="ce-ok" class="success" tabindex="-1"><h3>Enquiry sent</h3><p>Thank you. Our team will get back to you shortly.</p></div>'''
+    layout('/customer-enquiry-form/', 'Customer enquiry form', page_head('Customer enquiry form') + f'<section class="section tight"><div class="wrap"><div class="panel" style="max-width:760px">{form}</div></div></section>',
+           'Customer enquiry form', [('Contact us', '/contact-us/'), ('Customer enquiry form', None)])
+
+def build_faq():
+    it = items('/faq/')
+    qs = ''
+    for x in it:
+        if x['k'] != 'text': continue
+        m = re.match(r'(.+?\?)\s*(.*)', x['text'])
+        if m: qs += f'<details class="acc"><summary>{esc(m.group(1))}</summary><div class="acc-body"><p>{linkify(m.group(2))}</p></div></details>'
+    ld = {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [{'@type': 'Question', 'name': m.group(1), 'acceptedAnswer': {'@type': 'Answer', 'text': m.group(2)}} for x in it if x['k'] == 'text' for m in [re.match(r'(.+?\?)\s*(.*)', x['text'])] if m]}
+    body = page_head('FAQs for ADF Foods Ltd') + f'<section class="section tight"><div class="wrap" style="max-width:860px"><h2>Investors and the company</h2>{qs}<p class="note" style="margin-top:24px">Can\'t find your answer? <a href="/contact-us/?type=investor">Contact us</a>.</p></div></section><script type="application/ld+json">{json.dumps(ld)}</script>'
+    layout('/faq/', 'FAQ', body, 'Frequently asked questions about ADF Foods', [('FAQ', None)])
+
+def build_legal():
+    it = items('/disclaimer/')
+    txt = ''.join(f'<p>{esc(i["text"])}</p>' for i in it if i['k'] == 'text')
+    layout('/disclaimer/', 'Disclaimer', page_head('Disclaimer') + f'<section class="section tight"><div class="wrap prose">{txt}</div></section>', 'Disclaimer', [('Disclaimer', None)])
+    for path, t in (('/terms-of-use/', 'Terms of use'), ('/privacy-policy/', 'Privacy policy'), ('/system-usage-policy/', 'System usage policy')):
+        layout(path, t, page_head(t) + '<section class="section tight"><div class="wrap prose"><p class="note">Content to be supplied by ADF. The current website lists this page in the footer but has no page for it.</p></div></section>', t, [(t, None)])
+
+def build_404():
+    layout('/404.html', 'Page not found', page_head('We could not find that page', 'The page may have moved in our new website. Try searching, or start from one of these.',
+           actions='<div class="actions"><button class="btn" data-search-open>Search the site</button><a class="btn ghost" href="/our-brands/">Our brands</a><a class="btn ghost" href="/investors/">Investors</a><a class="btn ghost" href="/contact-us/">Contact us</a></div>'), 'Page not found')
+
+# ---------- run ----------
+def main():
+    if os.path.isdir(OUT): shutil.rmtree(OUT)
+    os.makedirs(os.path.join(OUT, 'assets'))
+    for f in ('site.css', 'site.js'): shutil.copy(os.path.join(SRC, f), os.path.join(OUT, 'assets', f))
+    build_home(); build_about(); build_leadership(); build_brands_hub()
+    for slug in BRANDS: build_brand(f'/our-brands/{slug}/')
+    build_brand('/our-brands/soul/soul-india/'); build_brand('/our-brands/soul/soul-uk/')
+    for h in HUBS: build_hub(h)
+    for c in PLP: build_plp(c)
+    build_investors()
+    n = 0
+    n += build_docs('/investors/financial-information/', 'Financial information', 'Results, annual reports, voting results, subsidiary companies and related party transactions.')
+    n += build_docs('/investors/corporate/', 'Corporate governance & filings', 'Shareholding pattern, governance and compliance reports, notices, announcements and shareholder information.')
+    n += build_docs('/investors/corporate-presentation/', 'Presentations & concalls', 'Investor presentations, press releases, concall transcripts and audio recordings.')
+    n += build_docs('/investors/policies/', 'Policies', 'Company policies and familiarisation programmes for independent directors.')
+    build_awareness(); build_csr()
+    meta = build_articles(); build_kitchen(meta)
+    build_media(); build_contact(); build_careers(); build_catalogues(); build_faq(); build_legal(); build_404()
+    for p in PRODUCTS: SEARCH.append({'t': p['name'], 'u': p['url'], 'k': f'{p["brand_name"]} · {p["cat_name"]}'})
+    seen, idx = set(), []
+    for s in SEARCH:
+        key = (s['t'], s['u'])
+        if key not in seen: seen.add(key); idx.append(s)
+    json.dump(idx, open(os.path.join(OUT, 'search.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    urls = sorted({s['u'] for s in idx if '#' not in s['u'] and not s['u'].endswith('.html')})
+    with open(os.path.join(OUT, 'sitemap.xml'), 'w') as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{LIVE}{u}</loc></url>' for u in urls) + '</urlset>')
+    open(os.path.join(OUT, 'robots.txt'), 'w').write('User-agent: *\nDisallow: /\n')
+    pages = sum(1 for r, d, fs in os.walk(OUT) for f in fs if f.endswith('.html'))
+    print(f'pages: {pages}, products: {len(PRODUCTS)}, documents: {n}, search entries: {len(idx)}')
+
+if __name__ == '__main__':
+    main()
