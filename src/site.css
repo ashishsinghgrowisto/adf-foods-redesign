@@ -1337,3 +1337,37 @@ dialog.sheet h2::after{display:none}
   .nr-b h2{font-size:18px}
   .art-aside .art-panel{padding:14px 16px}
 }
+
+/* ---------- Shared emerald hero for every remaining page (replaces the plain page-head) ---------- */
+.ph-hero{padding:40px 0 44px}
+.ph-hero.ph-plain{padding:36px 0 40px}
+.ph-hero h1{color:#fff;margin-bottom:12px}
+.ph-hero h1::after{background:var(--gold-hi)}
+.ph-hero .cul-love{max-width:62ch;margin:0}
+.ph-hero .cul-love a{color:var(--gold-hi)}
+.ph-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+.ph-actions .actions{display:flex;flex-wrap:wrap;gap:12px;margin:0}
+.ph-hero .btn:not(.amazon):not(.ghost){background:#fff;color:var(--curry);border-color:#fff}
+.ph-hero .btn:not(.amazon):not(.ghost):hover{background:var(--gold-hi);border-color:var(--gold-hi)}
+.ph-hero .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}
+.ph-hero .btn.ghost:hover{background:rgba(255,255,255,.1)}
+.ph-hero .note,.ph-hero small{color:#d8cfbf}
+.ph-hero .cul-ph img{aspect-ratio:4/3.5;object-fit:cover}
+@media (max-width:760px){
+  .ph-hero,.ph-hero.ph-plain{padding:22px 0 26px}
+  .ph-hero .csr-hero-in{grid-template-columns:1fr}
+  .ph-hero .cul-ph{max-width:none;justify-self:stretch}
+  .ph-hero .cul-ph::after{display:none}
+  .ph-hero .cul-ph img{aspect-ratio:16/9}
+  .ph-hero .cul-love{-webkit-line-clamp:5}
+  .ph-actions .btn{flex:1;text-align:center;justify-content:center}
+}
+
+/* ---------- Product pages aligned with range pages ---------- */
+.pdp .gallery{-webkit-mask:none;mask:none;border:1px solid var(--line);border-top:2px solid var(--turmeric);background:var(--mist) radial-gradient(circle at 50% 56%,#fff 0,rgba(255,255,255,0) 62%);position:relative;overflow:hidden}
+.pdp .gallery img{mix-blend-mode:multiply;width:76%;height:76%}
+.pdp-logo{display:inline-flex;background:#fff;padding:5px;margin-bottom:14px;box-shadow:0 0 0 1px rgba(197,161,90,.7)}
+.pdp-logo img{width:52px;height:52px;object-fit:contain;display:block}
+.pdp .brand{display:block;margin-bottom:2px}
+.pdp .claims span{border-radius:0}
+@media (max-width:760px){.pdp-logo img{width:42px;height:42px}.pdp .actions .btn{flex:1;text-align:center;justify-content:center}}

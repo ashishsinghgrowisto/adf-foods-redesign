@@ -389,10 +389,13 @@ def video(vid, title='ADF Foods video'):
     return f'<div class="video"><button data-id="{vid}" aria-label="Play: {esc(title)}"><img src="https://i.ytimg.com/vi/{vid}/hqdefault.jpg" alt="" loading="lazy"><span>Play video</span></button></div>'
 
 def page_head(title, lede='', media=None, actions=''):
-    lead = f'<p class="lede">{facts(lede)}</p>' if lede else ''
+    """Shared emerald hero used by every page that has no bespoke hero (same look as the brand, range and article heroes)."""
+    lead = f'<p class="cul-love">{facts(lede)}</p>' if lede else ''
+    acts = f'<div class="ph-actions">{actions}</div>' if actions else ''
     if media:
-        return f'<div class="wrap page-head with-media"><div><h1>{esc(title)}</h1>{lead}{actions}</div><div class="media">{img(media, title, lazy=False)}</div></div>'
-    return f'<div class="wrap page-head"><h1>{esc(title)}</h1>{lead}{actions}</div>'
+        return (f'<section class="csr-hero ph-hero"><div class="wrap csr-hero-in"><div><h1>{esc(title)}</h1>{lead}{acts}</div>'
+                f'<div class="cul-ph">{img(media, title, lazy=False)}</div></div></section>')
+    return f'<section class="csr-hero ph-hero ph-plain"><div class="wrap"><h1>{esc(title)}</h1>{lead}{acts}</div></section>'
 
 def trade_band():
     return f'''<section class="section deep"><div class="wrap cta-band"><h2>Stock ADF brands or partner with us</h2>
@@ -803,12 +806,29 @@ def build_brand(bp):
         body += (f'<section class="section tight mist"><div class="wrap brand-about{" has-g" if gallery else ""}"><div><h2>About {esc(name)}</h2><div class="prose">{"".join(paras[:1])}{more}</div></div>'
                  f'{f"<div class=brand-gal>{gallery}</div>" if gallery else ""}</div></section>')
     if feat:
-        body += f'<section class="section tight"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Featured products</h2>{"<a href=#cats>Browse by range</a>" if linked else ""}</div><div class="products feat-prods">{feat}</div></div></section>'
+        body += f'<section class="section tight"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Featured products</h2>{"<a href=#cats>Browse by range</a>" if linked else ""}</div><div class="products shelf-grid feat-prods">{feat}</div></div></section>'
     body += where_to_buy(b, name)
     crumbs = [('Our brands', '/our-brands/')]
     if bp.count('/') > 3: crumbs.append((BRANDS[b], f'/our-brands/{b}/'))
     crumbs.append((name, None))
     layout(bp, name, body, (lede or name)[:150], crumbs)
+
+def brand_line_for(b):
+    secs = sections(f'/our-brands/{b}/')
+    sents = [x for s_ in secs for i in s_['items'] if i['k'] == 'text' for x in re.split(r'(?<=[.!])\s+', i['text'])]
+    return next((x for x in sents if BRANDS[b].split()[0].lower() in x.lower() and len(x) > 60), sents[0] if sents else '')
+
+def brand_trade_band(b, what):
+    """'From the <brand> family' + 'Stock <brand> <what>' band, shared by range and product pages."""
+    logo = BRAND_LOGO.get(f'/our-brands/{b}/', '')
+    name = BRANDS[b]
+    q = esc(f'{name} {what}')
+    return (f'<section class="section deep"><div class="wrap cul-end"><div class="plp-brand">'
+            f'{f"<span class=plp-brand-logo>{img(logo, name)}</span>" if logo else ""}<h2>From the {esc(name)} family</h2><p>{esc(brand_line_for(b))}</p>'
+            f'<a href="/our-brands/{b}/">Discover {esc(name)}</a></div>'
+            f'<div class="cul-cta"><h2>Stock {esc(name)} {esc(what.lower())}</h2><p>Distributors, retailers and importers: ask us about pack sizes, export markets and private label.</p>'
+            f'<div class="actions"><a class="btn on-dark" href="/contact-us/?type=trade&product={q}" data-enquire data-type="trade">Send a trade enquiry</a>'
+            f'<a class="btn ghost light" href="/catalogue/">Download catalogues</a></div></div></div></section>')
 
 def where_to_buy(b, name):
     return f'''<section class="section deep" id="where-to-buy"><div class="wrap cta-band"><div><h2>Where to buy {esc(name)}</h2>
@@ -906,11 +926,7 @@ def build_plp(cp):
     clamp = len(prods) > 12
     body += f'''<section class="section tight" id="range"><div class="wrap"><div class="cul-head"><h2>The {esc(t.lower())} range</h2><p>Select a product for pack details and where to buy it.</p></div>
 {toolbar}<div class="products shelf-grid{" clamped" if clamp else ""}" id="grid">{grid}</div>{f'<div class="show-all"><button class="btn ghost" data-show-all="#grid">Show all {len(prods)} products</button></div>' if clamp else ''}</div></section>'''
-    body += f'''<section class="section deep"><div class="wrap cul-end">
-<div class="plp-brand">{f'<span class="plp-brand-logo">{img(logo, BRANDS[b])}</span>' if logo else ''}<h2>From the {esc(BRANDS[b])} family</h2><p>{esc(brand_line)}</p><a href="/our-brands/{b}/">Discover {esc(BRANDS[b])}</a></div>
-<div class="cul-cta"><h2>Stock {esc(BRANDS[b])} {esc(t.lower())}</h2><p>Distributors, retailers and importers: ask us about pack sizes, export markets and private label.</p>
-<div class="actions"><a class="btn on-dark" href="/contact-us/?type=trade&product={esc(BRANDS[b] + ' ' + t)}" data-enquire data-type="trade">Send a trade enquiry</a><a class="btn ghost light" href="/catalogue/">Download catalogues</a></div></div>
-</div></section>'''
+    body += brand_trade_band(b, t)
     if rel: body += f'<section class="section tight mist"><div class="wrap"><div class="cul-head"><h2>More {esc(BRANDS[b])} ranges</h2></div><div class="grid g4 cat-tiles">{rel}</div></div></section>'
     crumbs = [('Our brands', '/our-brands/'), (BRANDS[b], f'/our-brands/{b}/')]
     parent = '/'.join(cp.strip('/').split('/')[:-1])
@@ -925,15 +941,16 @@ def build_pdp(p, siblings, range_text):
     others = [s for s in siblings if s is not p][:4]
     claims = ''.join(f'<span>{esc(x)}</span>' for x in (p['brand_name'], p['cat_name'], p['group']) if x)
     body = f'''<div class="wrap pdp"><div class="gallery">{img(p["img"], p["brand_name"] + " " + p["name"], lazy=False) if p["img"] else '<p class="note">Product image to be supplied by ADF</p>'}</div>
-<div><a class="brand" href="/our-brands/{p['brand']}/">{esc(p['brand_name'])}</a><h1>{esc(p['name'])}</h1><div class="claims">{claims}</div>
+<div>{f'<a class="pdp-logo" href="/our-brands/{p["brand"]}/" aria-label="{esc(p["brand_name"])}">{img(BRAND_LOGO.get(f"/our-brands/{p[chr(98)+chr(114)+chr(97)+chr(110)+chr(100)]}/", ""), p["brand_name"])}</a>' if BRAND_LOGO.get(f"/our-brands/{p['brand']}/") else ''}<a class="brand" href="/our-brands/{p['brand']}/">{esc(p['brand_name'])}</a><h1>{esc(p['name'])}</h1><div class="claims">{claims}</div>
 <p>{facts(range_text)}</p>
-<div class="actions">{amazon_btn(p['brand'])}<a class="btn ghost" href="/contact-us/?type=trade&product={esc(p['brand_name'] + ' ' + p['name'])}">Trade / bulk enquiry</a></div>
+<div class="actions">{amazon_btn(p['brand'])}<a class="btn ghost" href="/contact-us/?type=trade&product={esc(p['brand_name'] + ' ' + p['name'])}" data-enquire data-type="trade">Trade enquiry</a></div>
 <div style="margin-top:32px"><details class="acc" open><summary>Pack sizes</summary><div class="acc-body"><p class="note">Pack sizes to be supplied by ADF.</p></div></details>
 <details class="acc"><summary>Ingredients and allergens</summary><div class="acc-body"><p class="note">Ingredients and allergen information to be supplied by ADF.</p></div></details>
 <details class="acc"><summary>Nutrition</summary><div class="acc-body"><p class="note">Nutrition information to be supplied by ADF.</p></div></details>
 <details class="acc"><summary>Storage and preparation</summary><div class="acc-body"><p class="note">Storage and preparation instructions to be supplied by ADF.</p></div></details></div></div></div>'''
+    body += brand_trade_band(p['brand'], p['cat_name'])
     if others:
-        body += f'<section class="section mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>More from {esc(p["cat_name"])}</h2><a href="{p["cat"]}">See the range</a></div><div class="products">{"".join(product_card(o) for o in others)}</div></div></section>'
+        body += f'<section class="section tight mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>More from {esc(p["cat_name"])}</h2><a href="{p["cat"]}">See the range</a></div><div class="products shelf-grid">{"".join(product_card(o) for o in others)}</div></div></section>'
     ld = json.dumps({'@context': 'https://schema.org', '@type': 'Product', 'name': p['name'], 'brand': {'@type': 'Brand', 'name': p['brand_name']}, 'image': p['img'], 'category': p['cat_name']})
     body += f'<script type="application/ld+json">{ld}</script>'
     layout(p['url'], f'{p["name"]} – {p["brand_name"]}', body, f'{p["brand_name"]} {p["name"]}, {p["cat_name"]}',
@@ -1319,6 +1336,8 @@ def build_news_posts():
         body += f'<section class="section tight mist"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>ADF Foods videos</h2><a href="/media/">All videos</a></div><div class="grid g3">{vv}</div></div></section>'
     body += MEDIA_BAND
     layout('/article-3/', 'In the news', body, sub[:150], [('Media', '/media/'), ('In the news', None)])
+    layout('/in-the-news/', 'In the news', body, sub[:150], [('Media', '/media/'), ('In the news', None)])
+    layout('/topics/news/', 'News', body, sub[:150], [('Media', '/media/'), ('News', None)])
 
 def build_media():
     news, vids = news_items()
