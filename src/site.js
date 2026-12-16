@@ -192,11 +192,38 @@
     });
   });
 
-  // Leadership bios
+  // Dialogs: on mobile they slide up as bottom sheets and slide back down on close
+  var sheetMQ = matchMedia('(max-width:760px)'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+  function closeDlg(d) {
+    if (!d || !d.open || d.classList.contains('closing')) return;
+    if (!sheetMQ.matches || calm.matches) { d.close(); return; }
+    d.classList.add('closing');
+    var done = false, fin = function () { if (done) return; done = true; d.classList.remove('closing'); d.close(); };
+    d.addEventListener('animationend', fin, { once: true });
+    setTimeout(fin, 400);
+  }
+  $$('dialog').forEach(function (d) {
+    d.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(d); });
+    d.addEventListener('click', function (e) { if (e.target === d) closeDlg(d); });
+    // swipe the sheet down to close (mobile)
+    var y0 = null;
+    d.addEventListener('touchstart', function (e) { y0 = d.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+    d.addEventListener('touchmove', function (e) {
+      if (y0 === null || !sheetMQ.matches) return;
+      var dy = e.touches[0].clientY - y0; if (dy > 0) d.style.transform = 'translateY(' + dy + 'px)';
+    }, { passive: true });
+    d.addEventListener('touchend', function (e) {
+      if (y0 === null) return;
+      var dy = e.changedTouches[0].clientY - y0; y0 = null; d.style.transform = '';
+      if (dy > 90 && sheetMQ.matches) closeDlg(d);
+    });
+  });
+
+  // Leadership bios and CSR stories
   $$('[data-bio]').forEach(function (b) {
     b.addEventListener('click', function () { var d = document.getElementById(b.getAttribute('data-bio')); if (d && d.showModal) d.showModal(); });
   });
-  $$('dialog.bio .close').forEach(function (c) { c.addEventListener('click', function () { c.closest('dialog').close(); }); });
+  $$('dialog.bio .close').forEach(function (c) { c.addEventListener('click', function () { closeDlg(c.closest('dialog')); }); });
 
   // Enquiry pop-up: any [data-enquire] link opens it (falls back to /contact-us/ without JS)
   var dlg = document.getElementById('enquire');
@@ -211,8 +238,7 @@
     });
   });
   if (dlg) {
-    $$('[data-close]', dlg).forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    $$('[data-close]', dlg).forEach(function (b) { b.addEventListener('click', function () { closeDlg(dlg); }); });
   }
 
   // Prefill enquiry form from the URL (?type=trade&product=...)
