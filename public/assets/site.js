@@ -235,6 +235,16 @@
     });
   });
 
+  // Copy page link
+  $$('[data-copy-link]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var ok = b.parentNode.querySelector('.copy-ok'), url = location.href.split('#')[0];
+      function done(t) { if (ok) ok.textContent = t; }
+      if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { done('Link copied.'); }, function () { done(url); });
+      else done(url);
+    });
+  });
+
   // Leadership bios and CSR stories
   $$('[data-bio]').forEach(function (b) {
     b.addEventListener('click', function () { var d = document.getElementById(b.getAttribute('data-bio')); if (d && d.showModal) d.showModal(); });

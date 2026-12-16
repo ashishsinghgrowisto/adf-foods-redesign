@@ -1239,9 +1239,67 @@ def news_items():
     vids = [x['id'] for x in it if x['k'] == 'video']
     return news, vids
 
+NEWS_LINKS = {
+    'Zee Business': ('https://twitter.com/zeebusiness/status/1397452362361446402?s=21', True),
+    'Half-time report, CNBC': ('/article-2/', False),
+}
+CNBC_YT = 'aHqJfaOtGlM'  # the video ADF's Media page links this card to
+
+def build_article2():
+    """/article-2/ on the live site is the CNBC 'Half-time report' post; its body there is unrelated
+    placeholder text, so the page is rebuilt around the actual coverage (the YouTube video)."""
+    import datetime
+    path = '/article-2/'
+    news, vids = news_items()
+    item = next((x for x in news if x[0].startswith('Half-time report')), ('Half-time report, CNBC', '11.07.21', ''))
+    try:
+        nice = datetime.datetime.strptime(item[1], '%d.%m.%y').strftime('%-d %B %Y')
+    except Exception:
+        nice = item[1]
+    others = ''
+    for t, dd, s_ in news:
+        if t == item[0] or t not in NEWS_LINKS: continue
+        u, ext = NEWS_LINKS[t]
+        others += (f'<a class="rcard" href="{u}"' + (' target="_blank" rel="noopener"' if ext else '') + f'><span class="rcard-ph">{img(s_, t)}</span>'
+                   f'<span class="rcard-b"><h3>{esc(t)}</h3><small>{esc(dd)}</small><span class="cause-more">{"View on X (opens in a new tab)" if ext else "Watch"}</span></span></a>')
+    more_v = ''.join(video(v) for v in [v for v in vids if v != CNBC_YT][:3])
+    yt = f'https://www.youtube.com/watch?v={CNBC_YT}'
+    body = ('<section class="csr-hero news-hero"><div class="wrap">'
+            '<p class="art-meta"><a href="/media/">Media centre</a><span>In the news</span><span>CNBC-TV18</span><span>25 May 2021</span></p>'
+            '<h1>ADF Foods’ Q4 business with CMD Bimal Thakkar</h1>'
+            '<p class="cul-love">Bimal Thakkar, Chairman, Managing Director and CEO of ADF Foods, on CNBC-TV18’s Halftime Report, discussing the company’s fourth-quarter business.</p></div></section>'
+            '<section class="section tight"><div class="wrap news-main">'
+            f'<div class="news-video">{video(CNBC_YT, "ADF Foods Q4 business with CMD Bimal Thakkar, CNBC-TV18")}</div>'
+            '<aside class="news-facts"><dl>'
+            '<div><dt>Channel</dt><dd>CNBC-TV18</dd></div><div><dt>Programme</dt><dd>Halftime Report</dd></div><div><dt>Featuring</dt><dd><a href="/about-us/leadership/#chairman">Bimal Thakkar, CMD</a></dd></div>'
+            f'<div><dt>Aired</dt><dd>25 May 2021</dd></div><div><dt>Posted by ADF</dt><dd>{esc(nice)}</dd></div></dl>'
+            f'<a class="btn" href="{yt}" target="_blank" rel="noopener">Watch on YouTube</a>'
+            '<button class="btn ghost" type="button" data-copy-link>Copy link to this page</button>'
+            '<p class="copy-ok" aria-live="polite"></p></aside></div></section>')
+    if others:
+        body += ('<section class="section tight mist"><div class="wrap"><div class="cul-head"><h2>More coverage</h2>'
+                 f'<p><a href="/in-the-news/">See everything in the news</a></p></div><div class="rcards">{others}</div></div></section>')
+    if more_v:
+        body += ('<section class="section tight"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>ADF Foods videos</h2>'
+                 f'<a href="/media/">All videos</a></div><div class="grid g3">{more_v}</div></div></section>')
+    body += ('<section class="section deep"><div class="wrap cta-band"><div><h2>Media enquiries</h2><p style="margin:0">Interviews, statements and press material.</p></div>'
+             '<div class="actions"><a class="btn on-dark" href="/contact-us/?type=media" data-enquire data-type="media">Contact our media team</a>'
+             '<a class="btn ghost light" href="/investors/corporate-presentation/#press-release">Press releases</a></div></div></section>')
+    ld = json.dumps({'@context': 'https://schema.org', '@type': 'VideoObject', 'name': 'ADF Foods Q4 business with CMD Bimal Thakkar | CNBC-TV18 Halftime Report',
+                     'description': 'Bimal Thakkar, CMD of ADF Foods, on CNBC-TV18 Halftime Report discussing Q4 business.', 'thumbnailUrl': f'https://i.ytimg.com/vi/{CNBC_YT}/hqdefault.jpg',
+                     'uploadDate': '2021-05-25', 'embedUrl': f'https://www.youtube.com/embed/{CNBC_YT}'})
+    body += f'<script type="application/ld+json">{ld}</script>'
+    layout(path, 'ADF Foods Q4 business with CMD Bimal Thakkar | CNBC-TV18', body, 'Bimal Thakkar, CMD of ADF Foods, on CNBC-TV18 Halftime Report discussing Q4 business.', [('Media', '/media/'), ('Half-time report, CNBC', None)])
+
 def build_media():
     news, vids = news_items()
-    nc = ''.join(f'<div class="card flat"><div class="ph">{img(s, t)}</div><h3>{esc(t)}</h3><p>{esc(d)}</p></div>' for t, d, s in news)
+    def ncard(t, d, s_):
+        u, ext = NEWS_LINKS.get(t, ('', False))
+        tag = 'a' if u else 'div'
+        attrs = (f' href="{u}"' + (' target="_blank" rel="noopener"' if ext else '')) if u else ''
+        more = f'<span class="cause-more">{"View on X (opens in a new tab)" if ext else "Watch the coverage"}</span>' if u else ''
+        return f'<{tag} class="card flat news-card"{attrs}><div class="ph">{img(s_, t)}</div><h3>{esc(t)}</h3><p>{esc(d)}</p>{more}</{tag}>'
+    nc = ''.join(ncard(t, d, s_) for t, d, s_ in news)
     vc = ''.join(video(v) for v in vids)
     body = page_head('Media centre', 'News coverage and videos about ADF Foods.')
     body += f'<section class="section tight"><div class="wrap"><div class="subhead" style="margin-top:0"><h2>Latest news</h2><a href="/in-the-news/">In the news</a></div><div class="grid g3">{nc}</div></div></section>'
@@ -1373,7 +1431,7 @@ def main():
     n += build_docs('/investors/policies/', 'Policies', 'Company policies and familiarisation programmes for independent directors.')
     build_awareness(); build_csr()
     meta = build_articles(); build_kitchen(meta)
-    build_media(); build_contact(); build_careers(); build_catalogues(); build_faq(); build_legal(); build_404()
+    build_media(); build_article2(); build_contact(); build_careers(); build_catalogues(); build_faq(); build_legal(); build_404()
     for p in PRODUCTS: SEARCH.append({'t': p['name'], 'u': p['url'], 'k': f'{p["brand_name"]} · {p["cat_name"]}'})
     seen, idx = set(), []
     for s in SEARCH:
