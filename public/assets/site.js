@@ -68,6 +68,9 @@
   if (mt) mt.addEventListener('click', function () {
     setNavTop();
     var n = $('.nav'); var s = n.classList.toggle('show'); mt.setAttribute('aria-expanded', s ? 'true' : 'false');
+    document.documentElement.classList.toggle('menu-lock', s);
+    $$('[data-mbar-menu]').forEach(function (x) { x.classList.toggle('on', s); x.setAttribute('aria-expanded', s ? 'true' : 'false'); });
+    mt.setAttribute('aria-label', s ? 'Close menu' : 'Menu');
   });
 
   // Site search (pages, products, documents)
@@ -219,6 +222,19 @@
     });
   });
 
+  // Mobile bottom bar
+  $$('[data-mbar-menu]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = $('.menu-toggle'); if (t) t.click();
+    });
+  });
+  $$('[data-brands-open]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var nav = $('.nav'); if (nav && nav.classList.contains('show')) { var t = $('.menu-toggle'); if (t) t.click(); }
+      var d = document.getElementById('brands-sheet'); if (d && d.showModal) d.showModal();
+    });
+  });
+
   // Leadership bios and CSR stories
   $$('[data-bio]').forEach(function (b) {
     b.addEventListener('click', function () { var d = document.getElementById(b.getAttribute('data-bio')); if (d && d.showModal) d.showModal(); });
@@ -231,6 +247,7 @@
     a.addEventListener('click', function (e) {
       if (!dlg || !dlg.showModal) return;
       e.preventDefault(); closeAll();
+      var nv = $('.nav'); if (nv && nv.classList.contains('show')) { var tg = $('.menu-toggle'); if (tg) tg.click(); }
       var t = a.getAttribute('data-type'), sel = document.getElementById('q-type');
       if (sel && t) sel.value = t;
       dlg.showModal();

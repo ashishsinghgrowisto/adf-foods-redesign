@@ -158,7 +158,7 @@ p{margin:0 0 var(--s2);max-width:68ch}
 }
 
 /* Breadcrumb */
-.crumbs{font-size:14px;color:var(--muted);padding:18px 0 0}
+.crumbs{font-size:14px;color:var(--muted);padding-top:18px}
 .crumbs ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .crumbs li+li::before{content:"/";margin-right:6px;color:#9aa79d}
 .crumbs a{color:var(--muted)}
@@ -1236,3 +1236,37 @@ dialog.enquire::backdrop{background:rgba(15,42,36,.6);backdrop-filter:blur(3px)}
 @media (max-width:760px) and (prefers-reduced-motion:reduce){
   dialog[open],dialog[open]::backdrop,dialog.closing[open],dialog.closing[open]::backdrop{animation:none}
 }
+/* the header's backdrop blur makes it the containing block for the fixed mobile menu, so drop it below desktop */
+@media (max-width:1040px){
+  .site-header{backdrop-filter:none;-webkit-backdrop-filter:none;background:#fff}
+  .nav.show{z-index:49;bottom:0;height:auto}
+  html.menu-lock,html.menu-lock body{overflow:hidden}
+}
+
+/* ---------- Mobile bottom navigation ---------- */
+.mbar,.fab{display:none}
+@media (max-width:1040px){
+  .mbar{display:grid;grid-template-columns:1fr 1fr 1fr 1.5fr;align-items:stretch;position:fixed;left:0;right:0;bottom:0;z-index:55;background:#fff;border-top:1px solid var(--line);box-shadow:0 -8px 24px -16px rgba(15,42,36,.45);padding:0 0 env(safe-area-inset-bottom)}
+  .mbar-i{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;background:none;border:0;color:var(--ink);font:500 11.5px var(--text);cursor:pointer;padding:6px 2px;text-decoration:none}
+  .mbar-i:active,.mbar-i.on{color:var(--leaf);background:var(--mist)}
+  .mbar-cta{display:flex;align-items:center;justify-content:center;text-align:center;margin:8px 10px 8px 4px;background:var(--curry);color:#fff;font:600 13.5px/1.2 var(--text);text-decoration:none;border-bottom:2px solid var(--turmeric)}
+  .mbar-cta:active{background:var(--leaf)}
+  body{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+  .band{display:none}
+  .nav{bottom:calc(60px + env(safe-area-inset-bottom))!important}
+  .site-footer{padding-bottom:calc(var(--s3) + 8px)}
+}
+dialog.sheet h2{margin:0 0 12px;font-size:26px}
+dialog.sheet h2::after{display:none}
+.bs-list{list-style:none;margin:0;padding:0}
+.bs-list a{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.bs-logo{width:44px;height:44px;flex:none;border:1px solid var(--line);background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.bs-logo img{width:100%;height:100%;object-fit:contain}
+.bs-t{display:flex;flex-direction:column;flex:1}
+.bs-t b{font:500 19px/1.2 var(--display);color:var(--curry)}
+.bs-t small{font-size:12.5px;color:var(--muted)}
+.bs-go{font-size:24px;color:var(--leaf)}
+.bs-more{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 4px;font-size:14px}
+@media (min-width:761px){dialog.sheet{max-width:440px}}
+/* grid columns may always shrink below their content's intrinsic width */
+.wrap>*,.two-up>*,.pdp>*,.foot-grid>*,.grid>*{min-width:0}

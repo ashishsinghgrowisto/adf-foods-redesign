@@ -275,6 +275,30 @@ FOOT = '''<footer class="site-footer"><div class="wrap">
 <div class="foot-legal"><span>© ADF Foods Limited</span><span><a href="/terms-of-use/">Terms of Use</a> &nbsp; <a href="/privacy-policy/">Privacy Policy</a> &nbsp; <a href="/system-usage-policy/">System Usage Policy</a> &nbsp; <a href="/disclaimer/">Disclaimer</a></span></div>
 </div></footer>'''.replace('{logo}', LOGO)
 
+_MBAR = None
+def mobile_bar():
+    """Fixed bottom navigation on mobile: Menu, Search, Our brands (sheet), Partner with us."""
+    global _MBAR
+    if _MBAR: return _MBAR
+    ic = lambda d: f'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">{d}</svg>'
+    rows = ''
+    for slug, name in BRANDS.items():
+        bp = f'/our-brands/{slug}/'
+        try: n = len(cats_of(bp))
+        except Exception: n = 0
+        rows += (f'<li><a href="{bp}"><span class="bs-logo">{img(BRAND_LOGO.get(bp, ""), name)}</span>'
+                 f'<span class="bs-t"><b>{esc(name)}</b>{f"<small>{n} range{chr(115) if n != 1 else chr(32)}</small>" if n else ""}</span><span class="bs-go" aria-hidden="true">›</span></a></li>')
+    _MBAR = f'''<nav class="mbar" aria-label="Quick links">
+<button type="button" class="mbar-i" data-mbar-menu aria-controls="nav" aria-expanded="false">{ic('<path d="M4 7h16M4 12h16M4 17h16"/>')}<span>Menu</span></button>
+<button type="button" class="mbar-i" data-search-open>{ic('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>')}<span>Search</span></button>
+<button type="button" class="mbar-i" data-brands-open aria-controls="brands-sheet">{ic('<rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7"/>')}<span>Our brands</span></button>
+<a class="mbar-cta" href="/contact-us/?type=trade" data-enquire data-type="trade">Partner with us</a>
+</nav>
+<dialog class="bio sheet" id="brands-sheet" aria-labelledby="bs-t"><button class="btn small ghost close">Close</button><h2 id="bs-t">Our brands</h2>
+<ul class="bs-list">{rows}</ul>
+<p class="bs-more"><a href="/our-brands/">All brands</a><a href="/our-brands/consumer-focused-solutions/">Consumer focused solutions</a><a href="/catalogue/">Download catalogues</a></p></dialog>'''
+    return _MBAR
+
 def layout(path, title, body, desc='', crumbs=None, band=None):
     cr = ''
     if crumbs:
@@ -299,7 +323,7 @@ def layout(path, title, body, desc='', crumbs=None, band=None):
 </div></header>
 {cr}<main id="main">{body}</main>{bd}{FOOT}
 <div class="search-pop" role="dialog" aria-label="Search"><div class="search-box"><label class="sr" for="q">Search</label><input id="q" type="search" placeholder="Search brands, products, reports" autocomplete="off"><ul></ul></div></div>
-{enquiry_dialog()}{"" if band else '<a class="fab" href="/contact-us/" data-enquire>Enquire</a>'}
+{enquiry_dialog()}{mobile_bar()}
 <script src="/assets/site.js" defer></script></body></html>'''
     if path.endswith('.html'):
         target = os.path.join(OUT, path.strip('/'))
