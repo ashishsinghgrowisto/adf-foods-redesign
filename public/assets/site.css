@@ -1302,3 +1302,38 @@ dialog.sheet h2::after{display:none}
   .news-facts dl div:nth-child(3){grid-column:1 / -1}
   .news-hero h1{font-size:28px}
 }
+
+/* ---------- Shared article layout: panels + news coverage ---------- */
+.art-aside .art-panel{border-top:2px solid var(--turmeric);background:var(--mist);padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.art-aside .art-panel .art-k{margin:0}
+.art-aside .art-panel .btn{justify-content:center;text-align:center}
+.art-panel.art-cta a{display:block;font-size:14.5px;margin:0}
+.art-panel.art-cta p:not(.art-k){font-size:14px;margin:0;color:var(--muted)}
+.news-dl{margin:0}
+.news-dl div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.news-dl dt{color:var(--muted)}.news-dl dd{margin:0;font-weight:600;text-align:right}
+.news-dl dd a{color:var(--leaf)}
+.news-video .video{border-radius:0;box-shadow:0 24px 40px -28px rgba(15,42,36,.7);border-top:2px solid var(--turmeric)}
+.news-still{display:block;position:relative;text-decoration:none;border-top:2px solid var(--turmeric);background:var(--mist)}
+.news-still img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.news-still span{position:absolute;left:16px;bottom:16px;background:var(--curry);color:#fff;padding:10px 14px;font-weight:600;font-size:14px}
+.news-note{font-size:17px;line-height:1.7;margin:20px 0 0;max-width:62ch}
+.news-rows{display:flex;flex-direction:column}
+.news-row{display:grid;grid-template-columns:220px 1fr;gap:20px;align-items:center;padding:18px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.news-row:first-child{border-top:0;padding-top:0}
+.nr-ph img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;-webkit-mask:var(--archm);mask:var(--archm);background:var(--mist)}
+.nr-b{display:flex;flex-direction:column;gap:6px}
+.nr-b small{color:var(--leaf);font-weight:600;font-size:13px}
+.nr-b h2{font-size:26px;margin:0;line-height:1.2}.nr-b h2::after{display:none}
+.news-row:hover h2{color:var(--leaf)}
+.rcards .rcard-b p{margin:0}
+@media (max-width:1000px){.art-aside{flex-direction:column}}
+@media (max-width:760px){
+  .news-note{font-size:15.5px}
+  .news-dl{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+  .news-dl div{flex-direction:column;gap:2px}
+  .news-dl dd{text-align:left}.news-dl dt{font-size:12.5px}
+  .news-row{grid-template-columns:110px 1fr;gap:12px;padding:14px 0}
+  .nr-b h2{font-size:18px}
+  .art-aside .art-panel{padding:14px 16px}
+}
